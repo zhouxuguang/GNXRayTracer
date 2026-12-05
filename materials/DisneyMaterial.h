@@ -17,7 +17,7 @@ namespace pbr
 class DisneyMaterial : public Material
 {
 public:
-    DisneyMaterial(const std::shared_ptr<Texture<Spectrum>> &color,
+    DisneyMaterial(const std::shared_ptr<Texture<Spectrum>> &baseColor,
                    const std::shared_ptr<Texture<Float>> &metallic,
                    const std::shared_ptr<Texture<Float>> &eta,
                    const std::shared_ptr<Texture<Float>> &roughness,
@@ -32,8 +32,9 @@ public:
                    bool thin,
                    const std::shared_ptr<Texture<Float>> &flatness,
                    const std::shared_ptr<Texture<Float>> &diffTrans,
-                   const std::shared_ptr<Texture<Float>> &bumpMap)
-        : mColor(color),
+                   const std::shared_ptr<Texture<Float>> &bumpMap,
+                   const std::shared_ptr<Texture<Spectrum>> &normapMap)
+        : mBaseColor(baseColor),
           mMetallic(metallic),
           mEta(eta),
           mRoughness(roughness),
@@ -48,7 +49,8 @@ public:
           mThin(thin),
           mFlatness(flatness),
           mDiffTrans(diffTrans),
-          mBumpMap(bumpMap)
+          mBumpMap(bumpMap),
+          mNormalMap(normapMap)
     {
     }
     void ComputeScatteringFunctions(SurfaceInteraction *si, MemoryArena &arena,
@@ -56,7 +58,7 @@ public:
                                     bool allowMultipleLobes) const;
 
 private:
-    std::shared_ptr<Texture<Spectrum>> mColor;
+    std::shared_ptr<Texture<Spectrum>> mBaseColor;
     std::shared_ptr<Texture<Float>> mMetallic, mEta;
     std::shared_ptr<Texture<Float>> mRoughness, mSpecularTint, mAnisotropic, mSheen;
     std::shared_ptr<Texture<Float>> mSheenTint, mClearcoat, mClearcoatGloss;
@@ -64,6 +66,7 @@ private:
     std::shared_ptr<Texture<Spectrum>> mScatterDistance;
     bool mThin;
     std::shared_ptr<Texture<Float>> mFlatness, mDiffTrans, mBumpMap;
+    std::shared_ptr<Texture<Spectrum>> mNormalMap;
 };
 
 } // namespace pbr

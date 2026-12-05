@@ -37,7 +37,17 @@ public:
         : BxDF(BxDFType(BSDF_REFLECTION | BSDF_DIFFUSE)), R(R)
     {
     }
-    Spectrum f(const Vector3f &wo, const Vector3f &wi) const;
+    
+    Spectrum f(const Vector3f &wo, const Vector3f &wi) const
+    {
+        Float Fo = SchlickWeight(AbsCosTheta(wo));
+        Float Fi = SchlickWeight(AbsCosTheta(wi));
+
+        // Diffuse fresnel - go from 1 at normal incidence to .5 at grazing.
+        // Burley 2015, eq (4). https://blog.selfshadow.com/publications/s2015-shading-course/burley/s2015_pbs_disney_bsdf_notes.pdf
+        return R * InvPi * (1 - Fo / 2) * (1 - Fi / 2);
+    }
+    
     Spectrum rho(const Vector3f &, int, const Point2f *) const
     {
         return R;
@@ -46,26 +56,14 @@ public:
     {
         return R;
     }
-    std::string ToString() const;
+    std::string ToString() const
+    {
+        return StringPrintf("[ DisneyDiffuse R: %s ]", R.ToString().c_str());
+    }
 
 private:
     Spectrum R;
 };
-
-Spectrum DisneyDiffuse::f(const Vector3f &wo, const Vector3f &wi) const
-{
-    Float Fo = SchlickWeight(AbsCosTheta(wo)),
-          Fi = SchlickWeight(AbsCosTheta(wi));
-
-    // Diffuse fresnel - go from 1 at normal incidence to .5 at grazing.
-    // Burley 2015, eq (4).
-    return R * InvPi * (1 - Fo / 2) * (1 - Fi / 2);
-}
-
-std::string DisneyDiffuse::ToString() const
-{
-    return StringPrintf("[ DisneyDiffuse R: %s ]", R.ToString().c_str());
-}
 
 
 ///////////////////////////////////////////////////////////////////////////
@@ -115,8 +113,7 @@ Spectrum DisneyFakeSS::f(const Vector3f &wo, const Vector3f &wi) const
           Fi = SchlickWeight(AbsCosTheta(wi));
     Float Fss = Lerp(Fo, 1.0, Fss90) * Lerp(Fi, 1.0, Fss90);
     // 1.25 scale is used to (roughly) preserve albedo
-    Float ss =
-        1.25f * (Fss * (1 / (AbsCosTheta(wo) + AbsCosTheta(wi)) - .5f) + .5f);
+    Float ss = 1.25f * (Fss * (1 / (AbsCosTheta(wo) + AbsCosTheta(wi)) - .5f) + .5f);
 
     return R * InvPi * ss;
 }
@@ -269,8 +266,7 @@ Spectrum DisneyClearcoat::f(const Vector3f &wo, const Vector3f &wi) const
     Float Dr = GTR1(AbsCosTheta(wh), gloss);
     Float Fr = FrSchlick(.04, Dot(wo, wh));
     // The geometric term always based on alpha = 0.25.
-    Float Gr =
-        smithG_GGX(AbsCosTheta(wo), .25) * smithG_GGX(AbsCosTheta(wi), .25);
+    Float Gr = smithG_GGX(AbsCosTheta(wo), .25) * smithG_GGX(AbsCosTheta(wi), .25);
 
     return weight * Gr * Fr * Dr / 4;
 }
@@ -405,7 +401,6 @@ private:
 // orientations..
 Spectrum DisneyBSSRDF::S(const SurfaceInteraction &pi, const Vector3f &wi)
 {
-    //ProfilePhase pp(Prof::BSSRDFEvaluation);
     // Fade based on relative orientations of the two surface normals to
     // better handle surface cavities. (Details via personal communication
     // from Brent Burley; these details aren't published in the course
@@ -433,7 +428,6 @@ Spectrum DisneyBSSRDF::S(const SurfaceInteraction &pi, const Vector3f &wi)
 // Diffusion profile from Burley 2015, eq (5).
 Spectrum DisneyBSSRDF::Sr(Float r) const
 {
-    //ProfilePhase pp(Prof::BSSRDFEvaluation);
     if (r < 1e-6f)
         r = 1e-6f; // Avoid singularity at r == 0.
     return R * (Exp(-Spectrum(r) / d) + Exp(-Spectrum(r) / (3 * d))) /
@@ -507,21 +501,25 @@ void DisneyMaterial::ComputeScatteringFunctions(SurfaceInteraction *si,
                                                 TransportMode mode,
                                                 bool allowMultipleLobes) const
 {
-    // Perform bump mapping with _bumpMap_, if present
     if (mBumpMap)
+    {
         Bump(mBumpMap, si);
+    }
+    
+    if (mNormalMap)
+    {
+        NormalMap(mNormalMap, si);
+    }
 
-    // Evaluate textures for _DisneyMaterial_ material and allocate BRDF
     si->bsdf = ARENA_ALLOC(arena, BSDF)(*si);
 
     // Diffuse
-    Spectrum c = mColor->Evaluate(*si).Clamp();
+    Spectrum c = mBaseColor->Evaluate(*si).Clamp();
     Float metallicWeight = mMetallic->Evaluate(*si);
     Float e = mEta->Evaluate(*si);
     Float strans = mSpecTrans->Evaluate(*si);
     Float diffuseWeight = (1 - metallicWeight) * (1 - strans);
-    Float dt = mDiffTrans->Evaluate(*si) /
-               2; // 0: all diffuse is reflected -> 1, transmitted
+    Float dt = mDiffTrans->Evaluate(*si) / 2; // 0: all diffuse is reflected -> 1, transmitted
     Float rough = mRoughness->Evaluate(*si);
     Float lum = c.y();
     // normalize lum. to isolate hue+sat
