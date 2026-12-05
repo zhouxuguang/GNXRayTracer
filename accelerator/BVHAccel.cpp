@@ -5,7 +5,6 @@
 namespace pbr
 {
 
-// BVHAccel Local Declarations
 struct BVHPrimitiveInfo
 {
     BVHPrimitiveInfo()
@@ -17,14 +16,19 @@ struct BVHPrimitiveInfo
           centroid(.5f * bounds.pMin + .5f * bounds.pMax)
     {
     }
-    size_t primitiveNumber;
-    Bounds3f bounds;
-    Point3f centroid;
+    size_t primitiveNumber;    //序号
+    Bounds3f bounds;           //包围盒
+    Point3f centroid;          //中心点坐标
 };
 
 struct BVHBuildNode
 {
-    // BVHBuildNode Public Methods
+    BVHBuildNode()
+    {
+        children[0] = children[1] = nullptr;
+    }
+    
+    // 初始化叶子节点
     void InitLeaf(int first, int n, const Bounds3f &b)
     {
         firstPrimOffset = first;
@@ -32,6 +36,8 @@ struct BVHBuildNode
         bounds = b;
         children[0] = children[1] = nullptr;
     }
+    
+    //初始化中间节点
     void InitInterior(int axis, BVHBuildNode *c0, BVHBuildNode *c1)
     {
         children[0] = c0;
@@ -57,15 +63,16 @@ struct LBVHTreelet
     BVHBuildNode *buildNodes;
 };
 
+// 线性BNH节点
 struct LinearBVHNode
 {
-    Bounds3f bounds;
+    Bounds3f bounds;   //节点包围盒
     union
     {
-        int primitivesOffset;  // leaf
-        int secondChildOffset; // interior
+        int primitivesOffset;  // 叶子节点的偏移
+        int secondChildOffset; // 第二个内部节点的偏移
     };
-    uint16_t nPrimitives; // 0 -> interior node
+    uint16_t nPrimitives; // 0 -> 内部节点
     uint8_t axis;         // interior node: xyz
     uint8_t pad[1];       // ensure 32 byte total size
 };
@@ -163,19 +170,20 @@ BVHAccel::BVHAccel(std::vector<std::shared_ptr<Primitive>> p,
 {
     if (primitives.empty())
         return;
-    // Build BVH from _primitives_
 
-    // Initialize _primitiveInfo_ array for primitives
+    // 初始化primitiveInfo
     std::vector<BVHPrimitiveInfo> primitiveInfo(primitives.size());
     for (size_t i = 0; i < primitives.size(); ++i)
+    {
         primitiveInfo[i] = {i, primitives[i]->WorldBound()};
+    }
 
-    // Build BVH tree for primitives using _primitiveInfo_
+    // 从primitiveInfo构造BVH
     MemoryArena arena(1024 * 1024);
     int totalNodes = 0;
     std::vector<std::shared_ptr<Primitive>> orderedPrims;
     orderedPrims.reserve(primitives.size());
-    BVHBuildNode *root;
+    BVHBuildNode *root = nullptr;
     if (splitMethod == SplitMethod::HLBVH)
         root = HLBVHBuild(arena, primitiveInfo, &totalNodes, orderedPrims);
     else
@@ -183,19 +191,10 @@ BVHAccel::BVHAccel(std::vector<std::shared_ptr<Primitive>> p,
                               &totalNodes, orderedPrims);
     primitives.swap(orderedPrims);
     primitiveInfo.resize(0);
-    //    LOG(INFO) << StringPrintf("BVH created with %d nodes for %d "
-    //                              "primitives (%.2f MB), arena allocated %.2f MB",
-    //                              totalNodes, (int)primitives.size(),
-    //                              float(totalNodes * sizeof(LinearBVHNode)) /
-    //                              (1024.f * 1024.f),
-    //                              float(arena.TotalAllocated()) /
-    //                              (1024.f * 1024.f));
-
-    // Compute representation of depth-first traversal of BVH tree
-    //    treeBytes += totalNodes * sizeof(LinearBVHNode) + sizeof(*this) +
-    //                 primitives.size() * sizeof(primitives[0]);
+    
     nodes = AllocAligned<LinearBVHNode>(totalNodes);
-    //nodes = (LinearBVHNode*)malloc(totalNodes * sizeof(LinearBVHNode));
+
+    // 将bvh扁平化
     int offset = 0;
     flattenBVHTree(root, &offset);
     CHECK_EQ(totalNodes, offset);
@@ -218,20 +217,22 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
 {
     CHECK_NE(start, end);
     BVHBuildNode *node = arena.Alloc<BVHBuildNode>();
-    //BVHBuildNode *node = new(std::nothrow) BVHBuildNode();
     (*totalNodes)++;
-    // Compute bounds of all primitives in BVH node
+    
+    // 计算当前节点的所有图元的包围盒
     Bounds3f bounds;
     for (int i = start; i < end; ++i)
-        bounds = Union(bounds, primitiveInfo[i].bounds);
-    int nPrimitives = end - start;
-    if (nPrimitives == 1)
     {
-        // Create leaf _BVHBuildNode_
-        int firstPrimOffset = orderedPrims.size();
+        bounds = Union(bounds, primitiveInfo[i].bounds);
+    }
+    
+    int nPrimitives = end - start;
+    if (nPrimitives == 1)   //只有一个图元，直接创建叶子节点
+    {
+        int firstPrimOffset = (int)orderedPrims.size();
         for (int i = start; i < end; ++i)
         {
-            int primNum = primitiveInfo[i].primitiveNumber;
+            int primNum = (int)primitiveInfo[i].primitiveNumber;
             orderedPrims.push_back(primitives[primNum]);
         }
         node->InitLeaf(firstPrimOffset, nPrimitives, bounds);
@@ -239,17 +240,18 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
     }
     else
     {
-        // Compute bound of primitive centroids, choose split dimension _dim_
+        // 计算质心包围盒，选择分裂轴方向
         Bounds3f centroidBounds;
         for (int i = start; i < end; ++i)
+        {
             centroidBounds = Union(centroidBounds, primitiveInfo[i].centroid);
+        }
         int dim = centroidBounds.MaximumExtent();
 
-        // Partition primitives into two sets and build children
+        // 将图元分裂为两部分并分别构造子节点
         int mid = (start + end) / 2;
         if (centroidBounds.pMax[dim] == centroidBounds.pMin[dim])
         {
-            // Create leaf _BVHBuildNode_
             int firstPrimOffset = orderedPrims.size();
             for (int i = start; i < end; ++i)
             {
@@ -261,12 +263,11 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
         }
         else
         {
-            // Partition primitives based on _splitMethod_
+            // 根据划分方法进行分裂
             switch (splitMethod)
             {
-            case SplitMethod::Middle:
+            case SplitMethod::Middle:   //中间点分割
             {
-                // Partition primitives through node's midpoint
                 Float pmid =
                     (centroidBounds.pMin[dim] + centroidBounds.pMax[dim]) / 2;
                 BVHPrimitiveInfo *midPtr = std::partition(
@@ -276,16 +277,11 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
                         return pi.centroid[dim] < pmid;
                     });
                 mid = midPtr - &primitiveInfo[0];
-                // For lots of prims with large overlapping bounding boxes, this
-                // may fail to partition; in that case don't break and fall
-                // through
-                // to EqualCounts.
                 if (mid != start && mid != end)
                     break;
             }
-            case SplitMethod::EqualCounts:
+            case SplitMethod::EqualCounts:  //等数量分割
             {
-                // Partition primitives into equally-sized subsets
                 mid = (start + end) / 2;
                 std::nth_element(&primitiveInfo[start], &primitiveInfo[mid],
                                  &primitiveInfo[end - 1] + 1,
@@ -296,13 +292,11 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
                                  });
                 break;
             }
-            case SplitMethod::SAH:
+            case SplitMethod::SAH:      //启发式表面积自适应分割
             default:
             {
-                // Partition primitives using approximate SAH
                 if (nPrimitives <= 2)
                 {
-                    // Partition primitives into equally-sized subsets
                     mid = (start + end) / 2;
                     std::nth_element(&primitiveInfo[start], &primitiveInfo[mid],
                                      &primitiveInfo[end - 1] + 1,
@@ -315,7 +309,7 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
                 }
                 else
                 {
-                    // Allocate _BucketInfo_ for SAH partition buckets
+                    // 分配桶
                     constexpr int nBuckets = 12;
                     BucketInfo buckets[nBuckets];
 
@@ -590,7 +584,6 @@ BVHBuildNode *BVHAccel::buildUpperSAH(MemoryArena &arena, std::vector<BVHBuildNo
         return treeletRoots[start];
     (*totalNodes)++;
     BVHBuildNode *node = arena.Alloc<BVHBuildNode>();
-    //BVHBuildNode *node = new BVHBuildNode();
 
     // Compute bounds of all nodes under this HLBVH node
     Bounds3f bounds;
@@ -700,16 +693,15 @@ int BVHAccel::flattenBVHTree(BVHBuildNode *node, int *offset)
     LinearBVHNode *linearNode = &nodes[*offset];
     linearNode->bounds = node->bounds;
     int myOffset = (*offset)++;
-    if (node->nPrimitives > 0)
+    if (node->nPrimitives > 0)    //叶子节点
     {
-        //CHECK(!node->children[0] && !node->children[1]);
         CHECK_LT(node->nPrimitives, 65536);
         linearNode->primitivesOffset = node->firstPrimOffset;
         linearNode->nPrimitives = node->nPrimitives;
     }
     else
     {
-        // Create interior flattened BVH node
+        // 创建内部节点，这个遍历顺序是深度优先遍历
         linearNode->axis = node->splitAxis;
         linearNode->nPrimitives = 0;
         flattenBVHTree(node->children[0], offset);

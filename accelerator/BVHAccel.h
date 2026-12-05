@@ -10,17 +10,14 @@ namespace pbr
 {
 
 struct BVHBuildNode;
-
-// BVHAccel Forward Declarations
 struct BVHPrimitiveInfo;
 struct MortonPrimitive;
 struct LinearBVHNode;
 
-// BVHAccel Declarations
+// BVH层次包围盒
 class BVHAccel : public Aggregate
 {
 public:
-    // BVHAccel Public Types
     enum class SplitMethod
     {
         SAH,
@@ -29,7 +26,6 @@ public:
         EqualCounts
     };
 
-    // BVHAccel Public Methods
     BVHAccel(std::vector<std::shared_ptr<Primitive>> p,
              int maxPrimsInNode = 1,
              SplitMethod splitMethod = SplitMethod::SAH);
@@ -39,7 +35,6 @@ public:
     bool IntersectP(const Ray &ray) const;
 
 private:
-    // BVHAccel Private Methods
     BVHBuildNode *recursiveBuild(MemoryArena &arena,
                                  std::vector<BVHPrimitiveInfo> &primitiveInfo,
                                  int start, int end, int *totalNodes,
@@ -58,7 +53,6 @@ private:
                                 int start, int end, int *totalNodes) const;
     int flattenBVHTree(BVHBuildNode *node, int *offset);
 
-    // BVHAccel Private Data
     const int maxPrimsInNode;
     const SplitMethod splitMethod;
     std::vector<std::shared_ptr<Primitive>> primitives;
