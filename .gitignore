@@ -11,6 +11,8 @@ CMakeLists.txt.user
 *.moc
 *.o
 *.obj
+# Wavefront OBJ models used by scenes
+!/Resources/scenes/mesh/**/*.obj
 *.orig
 *.rej
 *.so
