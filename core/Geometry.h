@@ -1708,26 +1708,34 @@ inline bool Bounds3<T>::IntersectP(const Ray &ray, Float *hitt0, Float *hitt1) c
     Float t0 = 0, t1 = ray.tMax;
     for (int i = 0; i < 3; ++i)
     {
-        // Update interval for _i_th bounding box slab
+        // 更新t0和t1的值，确保射线与边界相交。
         Float invRayDir = 1 / ray.d[i];
         Float tNear = (pMin[i] - ray.o[i]) * invRayDir;
         Float tFar = (pMax[i] - ray.o[i]) * invRayDir;
 
-        // Update parametric interval from slab intersection $t$ values
+        // 确保tNear小于等于tFar，如果不是则交换它们。这样可以保证射线是从近到远相交的。
         if (tNear > tFar)
+        {
             std::swap(tNear, tFar);
+        }
 
-        // Update _tFar_ to ensure robust ray--bounds intersection
+        // 更新tFar的值以确保鲁棒的射线-边界相交测试
         tFar *= 1 + 2 * gamma(3);
-        t0 = tNear > t0 ? tNear : t0;
-        t1 = tFar < t1 ? tFar : t1;
+
+        // 更新t0和t1的值
+        t0 = std::max(tNear, t0);
+        t1 = std::min(tFar, t1);
         if (t0 > t1)
             return false;
     }
     if (hitt0)
+    {
         *hitt0 = t0;
+    }
     if (hitt1)
+    {
         *hitt1 = t1;
+    }
     return true;
 }
 
