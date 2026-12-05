@@ -199,6 +199,12 @@ thirdparty/tinyxml2/tinyxml2.cpp
 )
 source_group("tinyxml2" FILES ${TINYXML2_FILES})
 
+set(TINYOBJLOADER_FILES
+thirdparty/tinyobjloader/tiny_obj_loader.h
+thirdparty/tinyobjloader/tiny_obj_loader.cc
+)
+source_group("tinyobjloader" FILES ${TINYOBJLOADER_FILES})
+
 add_executable(GNXRayTracer
              ${CORE_FILES}
              ${CAMERA_FILES}
@@ -214,6 +220,7 @@ add_executable(GNXRayTracer
              ${UI_FILES}
              ${STB_FILES}
              ${TINYXML2_FILES}
+             ${TINYOBJLOADER_FILES}
         )
 
 target_link_libraries(GNXRayTracer PRIVATE minifb)
