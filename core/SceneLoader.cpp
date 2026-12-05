@@ -1,5 +1,6 @@
 #include "SceneLoader.h"
 #include "core/Texture.h"
+#include "thirdparty/tinyobjloader/tiny_obj_loader.h"
 #include "thirdparty/tinyxml2/tinyxml2.h"
 #include "accelerator/BVHAccel.h"
 #include "lights/DiffuseAreaLight.h"
@@ -17,7 +18,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <limits>
 #include <map>
+#include <tuple>
 #include <vector>
 
 using namespace tinyxml2;
@@ -223,13 +228,10 @@ std::string TrimText(const char *text)
     return value.substr(begin, end - begin + 1);
 }
 
-// 材质贴图统一放在场景文件同级的 texture/ 子目录下
-std::string SceneTextureDir(const std::string &scenePath)
+std::string SceneDirectory(const std::string &scenePath)
 {
     const std::size_t slash = scenePath.find_last_of("/\\");
-    const std::string dir =
-        slash == std::string::npos ? std::string() : scenePath.substr(0, slash + 1);
-    return dir + "texture/";
+    return slash == std::string::npos ? std::string() : scenePath.substr(0, slash + 1);
 }
 
 bool FileExists(const std::string &path)
@@ -497,7 +499,169 @@ bool AppendMaterials(XMLElement *materialNodes, const std::string &textureDir,
     return true;
 }
 
-bool AppendObject(XMLElement *object, const MaterialMap &materials,
+struct ObjMeshData
+{
+    std::vector<Point3f> positions;
+    std::vector<Point2f> uvs;
+    std::vector<Normal3f> normals;
+    std::vector<int> indices;
+    std::map<std::tuple<int, int, int>, int> vertexIndices;
+};
+
+bool ValidObjIndex(int index, std::size_t count)
+{
+    return index >= 0 && static_cast<std::size_t>(index) < count;
+}
+
+bool LoadObjMeshes(const std::string &path, const Transform &objectToWorld,
+                   std::vector<std::shared_ptr<TriangleMesh>> &meshes, std::string &error)
+{
+    const std::string prefix = "mesh '" + path + "': ";
+    std::ifstream input(std::filesystem::u8path(path), std::ios::binary);
+    if (!input)
+    {
+        error = prefix + "cannot open OBJ file";
+        return false;
+    }
+
+    tinyobj::attrib_t attrib;
+    std::vector<tinyobj::shape_t> shapes;
+    std::vector<tinyobj::material_t> materials;
+    std::string warning, detail;
+    // 材质由场景 XML 指定，流式接口传空 MaterialReader，只导入 OBJ 几何。
+    if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &detail,
+                          &input, nullptr, true, false))
+    {
+        error = prefix + (detail.empty() ? "cannot parse OBJ file" : TrimText(detail.c_str()));
+        return false;
+    }
+    if (!warning.empty())
+        std::fprintf(stderr, "warning: %s%s\n", prefix.c_str(), TrimText(warning.c_str()).c_str());
+
+    // TriangleMesh 的 UV 和法线数组按整个网格启用，按三角面的完整属性分组。
+    std::map<std::pair<bool, bool>, ObjMeshData> parts;
+    const std::size_t positionCount = attrib.vertices.size() / 3;
+    const std::size_t uvCount = attrib.texcoords.size() / 2;
+    const std::size_t normalCount = attrib.normals.size() / 3;
+    const bool flipWinding = objectToWorld.SwapsHandedness();
+    for (const auto &shape : shapes)
+    {
+        const auto &faces = shape.mesh.num_face_vertices;
+        const auto &corners = shape.mesh.indices;
+        if (corners.size() % 3 != 0 || faces.size() != corners.size() / 3)
+        {
+            error = prefix + "invalid triangulated OBJ faces";
+            return false;
+        }
+        for (std::size_t face = 0; face < faces.size(); ++face)
+        {
+            if (faces[face] != 3)
+            {
+                error = prefix + "expected a triangulated OBJ face";
+                return false;
+            }
+
+            const auto *triangle = &corners[3 * face];
+            bool hasUV = true;
+            bool hasNormals = true;
+            for (int corner = 0; corner < 3; ++corner)
+            {
+                const auto &index = triangle[corner];
+                if (!ValidObjIndex(index.vertex_index, positionCount) ||
+                    (index.texcoord_index != -1 && !ValidObjIndex(index.texcoord_index, uvCount)) ||
+                    (index.normal_index != -1 && !ValidObjIndex(index.normal_index, normalCount)))
+                {
+                    error = prefix + "OBJ face index is out of range";
+                    return false;
+                }
+                hasUV = hasUV && index.texcoord_index != -1;
+                hasNormals = hasNormals && index.normal_index != -1;
+            }
+
+            ObjMeshData &part = parts[{hasUV, hasNormals}];
+            if (part.indices.size() > std::numeric_limits<int>::max() - 3u)
+            {
+                error = prefix + "too many OBJ triangle indices";
+                return false;
+            }
+            for (int corner = 0; corner < 3; ++corner)
+            {
+                const auto &index = triangle[corner];
+                const auto key = std::make_tuple(index.vertex_index,
+                                                 hasUV ? index.texcoord_index : -1,
+                                                 hasNormals ? index.normal_index : -1);
+                const auto [it, inserted] = part.vertexIndices.try_emplace(
+                    key, static_cast<int>(part.positions.size()));
+                part.indices.push_back(it->second);
+                if (!inserted)
+                    continue;
+
+                const std::size_t p = static_cast<std::size_t>(index.vertex_index) * 3;
+                part.positions.emplace_back(attrib.vertices[p], attrib.vertices[p + 1],
+                                             attrib.vertices[p + 2]);
+                if (hasUV)
+                {
+                    const std::size_t uv = static_cast<std::size_t>(index.texcoord_index) * 2;
+                    // OBJ 的 V 从图像底部起算，当前贴图按从顶部起算的行顺序采样。
+                    part.uvs.emplace_back(attrib.texcoords[uv], 1.f - attrib.texcoords[uv + 1]);
+                }
+                if (hasNormals)
+                {
+                    const std::size_t n = static_cast<std::size_t>(index.normal_index) * 3;
+                    part.normals.emplace_back(attrib.normals[n], attrib.normals[n + 1],
+                                              attrib.normals[n + 2]);
+                }
+            }
+            if (flipWinding)
+                std::swap(part.indices[part.indices.size() - 2], part.indices.back());
+        }
+    }
+
+    if (parts.empty())
+    {
+        error = prefix + "OBJ file contains no triangles";
+        return false;
+    }
+    for (const auto &entry : parts)
+    {
+        const ObjMeshData &part = entry.second;
+        meshes.push_back(std::make_shared<TriangleMesh>(
+            objectToWorld, static_cast<int>(part.indices.size() / 3), part.indices.data(),
+            static_cast<int>(part.positions.size()), part.positions.data(), nullptr,
+            part.normals.empty() ? nullptr : part.normals.data(),
+            part.uvs.empty() ? nullptr : part.uvs.data(), nullptr));
+    }
+    return true;
+}
+
+void AppendShape(const std::shared_ptr<Shape> &shape, const std::shared_ptr<Material> &material,
+                 const Spectrum &emissive, std::vector<std::shared_ptr<Primitive>> &prims,
+                 std::vector<std::shared_ptr<Light>> &lights)
+{
+    std::shared_ptr<DiffuseAreaLight> areaLight;
+    if (!emissive.IsBlack())
+    {
+        areaLight = std::make_shared<DiffuseAreaLight>(
+            Identity(), MediumInterface(), emissive, 1, shape);
+        lights.push_back(areaLight);
+    }
+    prims.push_back(std::make_shared<GeometricPrimitive>(
+        shape, material, areaLight, MediumInterface()));
+}
+
+void AppendTriangles(const std::shared_ptr<TriangleMesh> &mesh,
+                     const std::shared_ptr<Material> &material, const Spectrum &emissive,
+                     std::vector<std::shared_ptr<Primitive>> &prims,
+                     std::vector<std::shared_ptr<Light>> &lights)
+{
+    for (int i = 0; i < mesh->nTriangles; ++i)
+    {
+        auto shape = std::make_shared<Triangle>(&Identity(), &Identity(), false, mesh, i);
+        AppendShape(shape, material, emissive, prims, lights);
+    }
+}
+
+bool AppendObject(XMLElement *object, const std::string &meshDir, const MaterialMap &materials,
                   const std::shared_ptr<Material> &defaultMaterial,
                   std::vector<std::shared_ptr<Primitive>> &prims,
                   std::vector<std::shared_ptr<Light>> &lights, std::string &error)
@@ -531,11 +695,28 @@ bool AppendObject(XMLElement *object, const MaterialMap &materials,
         return false;
 
     XMLElement *shapes = object->FirstChildElement("Primitives");
-    if (!shapes)
+    XMLElement *meshNode = object->FirstChildElement("Mesh");
+    if (!shapes && !meshNode)
     {
-        error = "missing <Primitives>";
+        error = "missing <Primitives> or <Mesh>";
         return false;
     }
+    for (; meshNode; meshNode = meshNode->NextSiblingElement("Mesh"))
+    {
+        const std::string filename = TrimText(meshNode->GetText());
+        if (filename.empty())
+        {
+            error = "<Mesh> requires an OBJ filename";
+            return false;
+        }
+        std::vector<std::shared_ptr<TriangleMesh>> meshes;
+        if (!LoadObjMeshes(meshDir + filename, objectToWorld, meshes, error))
+            return false;
+        for (const auto &mesh : meshes)
+            AppendTriangles(mesh, material, emissive, prims, lights);
+    }
+    if (!shapes)
+        return true;
 
     std::vector<Point3f> vertices;
     std::vector<Point2f> uvs;
@@ -585,18 +766,7 @@ bool AppendObject(XMLElement *object, const MaterialMap &materials,
         auto mesh = std::make_shared<TriangleMesh>(
             Identity(), nTriangles, indices.data(), static_cast<int>(vertices.size()),
             vertices.data(), nullptr, nullptr, hasUV ? uvs.data() : nullptr, nullptr);
-        for (int i = 0; i < nTriangles; ++i)
-        {
-            auto shape = std::make_shared<Triangle>(&Identity(), &Identity(), false, mesh, i);
-            std::shared_ptr<DiffuseAreaLight> areaLight;
-            if (!emissive.IsBlack())
-                areaLight = std::make_shared<DiffuseAreaLight>(
-                    Identity(), MediumInterface(), emissive, 1, shape);
-            prims.push_back(std::make_shared<GeometricPrimitive>(
-                shape, material, areaLight, MediumInterface()));
-            if (areaLight)
-                lights.push_back(areaLight);
-        }
+        AppendTriangles(mesh, material, emissive, prims, lights);
     }
 
     // 球的几何已烘焙到世界空间，世界变换仍交给 Shape 用于球面参数化；
@@ -629,14 +799,7 @@ bool AppendObject(XMLElement *object, const MaterialMap &materials,
         // 世界变换只用于球面参数化，让 <Rotation> 能改变 UV 极点与纹理走向
         auto shape = std::make_shared<Sphere>(objectToWorldPtr, worldToObjectPtr,
                                               radius * scaleFactor, center);
-        std::shared_ptr<DiffuseAreaLight> areaLight;
-        if (!emissive.IsBlack())
-            areaLight = std::make_shared<DiffuseAreaLight>(
-                Identity(), MediumInterface(), emissive, 1, shape);
-        prims.push_back(std::make_shared<GeometricPrimitive>(
-            shape, material, areaLight, MediumInterface()));
-        if (areaLight)
-            lights.push_back(areaLight);
+        AppendShape(shape, material, emissive, prims, lights);
     }
     return true;
 }
@@ -769,18 +932,19 @@ bool LoadSceneFromXml(const std::string &filePath, LoadedScene &out, std::string
 
     std::shared_ptr<Material> defaultMaterial = MakeDefaultMaterial();
     MaterialMap materials;
-    const std::string textureDir = SceneTextureDir(filePath);
+    const std::string sceneDir = SceneDirectory(filePath);
     XMLElement *materialNodes = root->FirstChildElement("Materials");
-    if (materialNodes && !AppendMaterials(materialNodes, textureDir, materials, detail))
+    if (materialNodes && !AppendMaterials(materialNodes, sceneDir + "texture/", materials, detail))
         return fail("<Materials>: " + detail);
 
     std::vector<std::shared_ptr<Primitive>> prims;
     std::vector<std::shared_ptr<Light>> lights;
+    const std::string meshDir = sceneDir + "mesh/";
     std::size_t objectCount = 0;
     for (XMLElement *object = objects->FirstChildElement("SceneObject"); object;
          object = object->NextSiblingElement("SceneObject"))
     {
-        if (!AppendObject(object, materials, defaultMaterial, prims, lights, detail))
+        if (!AppendObject(object, meshDir, materials, defaultMaterial, prims, lights, detail))
             return fail("<SceneObject> #" + std::to_string(objectCount + 1) + ": " + detail);
         ++objectCount;
     }

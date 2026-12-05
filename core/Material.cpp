@@ -68,8 +68,8 @@ void Material::NormalMap(const std::shared_ptr<Texture<Spectrum>> &normalMap,
         return;
     nT = Normalize(nT);
     
-    // 2) 用几何法线与几何切线构造 TBN
-    Vector3f ns = Normalize(Vector3f(si->n));
+    // 2) 用着色法线与几何切线构造 TBN
+    Vector3f ns = Normalize(Vector3f(si->shading.n));
     Vector3f bs = Normalize(Cross(ns, si->dpdu));
     Vector3f ts = Normalize(Cross(bs, ns));
     bs = Normalize(bs);
@@ -85,7 +85,7 @@ void Material::NormalMap(const std::shared_ptr<Texture<Spectrum>> &normalMap,
     }
     
     // 4) 只更新着色法线
-    Vector3f newNs = Faceforward(Normalize(n), si->n);
+    Vector3f newNs = Faceforward(Normalize(n), si->shading.n);
     si->shading.n = Normal3f(newNs);
 }
 
