@@ -1051,52 +1051,6 @@ typedef Bounds2<int> Bounds2i;
 typedef Bounds3<Float> Bounds3f;
 typedef Bounds3<int> Bounds3i;
 
-class Bounds2iIterator : public std::forward_iterator_tag
-{
-public:
-    Bounds2iIterator(const Bounds2i &b, const Point2i &pt)
-        : p(pt), bounds(&b)
-    {
-    }
-    Bounds2iIterator operator++()
-    {
-        advance();
-        return *this;
-    }
-    Bounds2iIterator operator++(int)
-    {
-        Bounds2iIterator old = *this;
-        advance();
-        return old;
-    }
-    bool operator==(const Bounds2iIterator &bi) const
-    {
-        return p == bi.p && bounds == bi.bounds;
-    }
-    bool operator!=(const Bounds2iIterator &bi) const
-    {
-        return p != bi.p || bounds != bi.bounds;
-    }
-
-    Point2i operator*() const
-    {
-        return p;
-    }
-
-private:
-    void advance()
-    {
-        ++p.x;
-        if (p.x == bounds->pMax.x)
-        {
-            p.x = bounds->pMin.x;
-            ++p.y;
-        }
-    }
-    Point2i p;
-    const Bounds2i *bounds;
-};
-
 // 光线定义
 class Ray
 {
@@ -1637,10 +1591,6 @@ inline Float Distance(const Point3<T> &p, const Bounds3<U> &b)
 {
     return std::sqrt(DistanceSquared(p, b));
 }
-
-Bounds2iIterator begin(const Bounds2i &b);
-
-Bounds2iIterator end(const Bounds2i &b);
 
 template <typename T>
 Bounds2<T> Union(const Bounds2<T> &b, const Point2<T> &p)
