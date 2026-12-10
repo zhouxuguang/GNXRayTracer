@@ -941,11 +941,11 @@ public:
     Point2<T> pMin, pMax;
 };
 
+// 3D包围盒,也就是AABB
 template <typename T>
 class Bounds3
 {
 public:
-    // Bounds3 Public Methods
     Bounds3()
     {
         T minNum = std::numeric_limits<T>::lowest();
@@ -1042,7 +1042,6 @@ public:
         return os;
     }
 
-    // Bounds3 Public Data
     Point3<T> pMin, pMax;
 };
 
@@ -1055,7 +1054,6 @@ typedef Bounds3<int> Bounds3i;
 class Ray
 {
 public:
-    // Ray Public Methods
     Ray()
         : tMax(Infinity), time(0.f), medium(nullptr)
     {
@@ -1080,7 +1078,6 @@ public:
         return os;
     }
 
-    // Ray Public Data
     Point3f o;
     Vector3f d;
     mutable Float tMax;
@@ -1092,7 +1089,6 @@ public:
 class RayDifferential : public Ray
 {
 public:
-    // RayDifferential Public Methods
     RayDifferential()
     {
         hasDifferentials = false;
@@ -1129,7 +1125,6 @@ public:
         return os;
     }
 
-    // RayDifferential Public Data
     bool hasDifferentials;
     Point3f rxOrigin, ryOrigin;
     Vector3f rxDirection, ryDirection;

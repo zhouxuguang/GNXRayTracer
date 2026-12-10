@@ -13,7 +13,7 @@ struct BVHPrimitiveInfo
     BVHPrimitiveInfo(size_t primitiveNumber, const Bounds3f &bounds)
         : primitiveNumber(primitiveNumber),
           bounds(bounds),
-          centroid(.5f * bounds.pMin + .5f * bounds.pMax)
+          centroid(0.5f * bounds.pMin + 0.5f * bounds.pMax)
     {
     }
     size_t primitiveNumber;    //序号
@@ -26,6 +26,9 @@ struct BVHBuildNode
     BVHBuildNode()
     {
         children[0] = children[1] = nullptr;
+        splitAxis = 0;
+        firstPrimOffset = 0;
+        nPrimitives = 0;
     }
     
     // 初始化叶子节点
@@ -69,15 +72,15 @@ struct LinearBVHNode
     Bounds3f bounds;   //节点包围盒
     union
     {
-        int primitivesOffset;  // 叶子节点的偏移
-        int secondChildOffset; // 第二个内部节点的偏移
+        int primitivesOffset;  // 叶子节点的偏移，右叶子节点的偏移，也就是primitive的偏移
+        int secondChildOffset; // 第二个内部节点的偏移,也就是右子树的偏移
     };
     uint16_t nPrimitives; // 0 -> 内部节点
     uint8_t axis;         // interior node: xyz
     uint8_t pad[1];       // ensure 32 byte total size
 };
 
-// BVHAccel Utility Functions
+// BVH的实用工具函数
 inline uint32_t LeftShift3(uint32_t x)
 {
     CHECK_LE(x, (1 << 10));
@@ -161,7 +164,6 @@ static void RadixSort(std::vector<MortonPrimitive> *v)
         std::swap(*v, tempVector);
 }
 
-// BVHAccel Method Definitions
 BVHAccel::BVHAccel(std::vector<std::shared_ptr<Primitive>> p,
                    int maxPrimsInNode, SplitMethod splitMethod)
     : maxPrimsInNode(std::min(255, maxPrimsInNode)),
@@ -185,10 +187,15 @@ BVHAccel::BVHAccel(std::vector<std::shared_ptr<Primitive>> p,
     orderedPrims.reserve(primitives.size());
     BVHBuildNode *root = nullptr;
     if (splitMethod == SplitMethod::HLBVH)
+    {
         root = HLBVHBuild(arena, primitiveInfo, &totalNodes, orderedPrims);
+    } 
     else
+    {
         root = recursiveBuild(arena, primitiveInfo, 0, primitives.size(),
                               &totalNodes, orderedPrims);
+    }
+        
     primitives.swap(orderedPrims);
     primitiveInfo.resize(0);
     
@@ -217,7 +224,10 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
 {
     CHECK_NE(start, end);
     BVHBuildNode *node = arena.Alloc<BVHBuildNode>();
-    (*totalNodes)++;
+    if (totalNodes)
+    {
+        (*totalNodes)++;
+    }
     
     // 计算当前节点的所有图元的包围盒
     Bounds3f bounds;
@@ -268,17 +278,20 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
             {
             case SplitMethod::Middle:   //中间点分割
             {
-                Float pmid =
-                    (centroidBounds.pMin[dim] + centroidBounds.pMax[dim]) / 2;
+                Float midValue = (centroidBounds.pMin[dim] + centroidBounds.pMax[dim]) / 2;
                 BVHPrimitiveInfo *midPtr = std::partition(
                     &primitiveInfo[start], &primitiveInfo[end - 1] + 1,
-                    [dim, pmid](const BVHPrimitiveInfo &pi)
+                    [dim, midValue](const BVHPrimitiveInfo &pi)
                     {
-                        return pi.centroid[dim] < pmid;
+                        return pi.centroid[dim] < midValue;
                     });
+
+                // 计算中间节点位置，如果计算出来的左右节点数量为0，则使用EqualCounts分割
                 mid = midPtr - &primitiveInfo[0];
                 if (mid != start && mid != end)
+                {
                     break;
+                }
             }
             case SplitMethod::EqualCounts:  //等数量分割
             {
@@ -313,22 +326,19 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
                     constexpr int nBuckets = 12;
                     BucketInfo buckets[nBuckets];
 
-                    // Initialize _BucketInfo_ for SAH partition buckets
+                    // 初始化每个桶的的包围盒和数量
                     for (int i = start; i < end; ++i)
                     {
-                        int b = nBuckets *
-                                centroidBounds.Offset(
-                                    primitiveInfo[i].centroid)[dim];
+                        int b = nBuckets * centroidBounds.Offset(primitiveInfo[i].centroid)[dim];
                         if (b == nBuckets)
                             b = nBuckets - 1;
                         CHECK_GE(b, 0);
                         CHECK_LT(b, nBuckets);
                         buckets[b].count++;
-                        buckets[b].bounds =
-                            Union(buckets[b].bounds, primitiveInfo[i].bounds);
+                        buckets[b].bounds = Union(buckets[b].bounds, primitiveInfo[i].bounds);
                     }
 
-                    // Compute costs for splitting after each bucket
+                    // 计算每个桶的SAH
                     Float cost[nBuckets - 1];
                     for (int i = 0; i < nBuckets - 1; ++i)
                     {
@@ -350,7 +360,7 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
                                       bounds.SurfaceArea();
                     }
 
-                    // Find bucket to split at that minimizes SAH metric
+                    // 找到SAH最小的桶
                     Float minCost = cost[0];
                     int minCostSplitBucket = 0;
                     for (int i = 1; i < nBuckets - 1; ++i)
@@ -362,8 +372,7 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
                         }
                     }
 
-                    // Either create leaf or split primitives at selected SAH
-                    // bucket
+                    // 进行节点分割
                     Float leafCost = nPrimitives;
                     if (nPrimitives > maxPrimsInNode || minCost < leafCost)
                     {
@@ -371,8 +380,7 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
                             &primitiveInfo[start], &primitiveInfo[end - 1] + 1,
                             [=](const BVHPrimitiveInfo &pi)
                             {
-                                int b = nBuckets *
-                                        centroidBounds.Offset(pi.centroid)[dim];
+                                int b = nBuckets * centroidBounds.Offset(pi.centroid)[dim];
                                 if (b == nBuckets)
                                     b = nBuckets - 1;
                                 CHECK_GE(b, 0);
@@ -383,7 +391,7 @@ BVHBuildNode *BVHAccel::recursiveBuild(MemoryArena &arena, std::vector<BVHPrimit
                     }
                     else
                     {
-                        // Create leaf _BVHBuildNode_
+                        // 创建叶子节点
                         int firstPrimOffset = orderedPrims.size();
                         for (int i = start; i < end; ++i)
                         {
@@ -411,21 +419,14 @@ BVHBuildNode *BVHAccel::HLBVHBuild(MemoryArena &arena, const std::vector<BVHPrim
                                    int *totalNodes,
                                    std::vector<std::shared_ptr<Primitive>> &orderedPrims) const
 {
-    // Compute bounding box of all primitive centroids
     Bounds3f bounds;
-    for (const BVHPrimitiveInfo &pi : primitiveInfo)
+    for (const BVHPrimitiveInfo& pi : primitiveInfo)
+    {
         bounds = Union(bounds, pi.centroid);
+    }
 
-    // Compute Morton indices of primitives
+    // 计算morton码
     std::vector<MortonPrimitive> mortonPrims(primitiveInfo.size());
-    //    ParallelFor([&](int i) {
-    //        // Initialize _mortonPrims[i]_ for _i_th primitive
-    //        constexpr int mortonBits = 10;
-    //        constexpr int mortonScale = 1 << mortonBits;
-    //        mortonPrims[i].primitiveIndex = primitiveInfo[i].primitiveNumber;
-    //        Vector3f centroidOffset = bounds.Offset(primitiveInfo[i].centroid);
-    //        mortonPrims[i].mortonCode = EncodeMorton3(centroidOffset * mortonScale);
-    //    }, primitiveInfo.size(), 512);
 
     for (size_t i = 0; i < primitiveInfo.size(); i++)
     {
@@ -465,20 +466,8 @@ BVHBuildNode *BVHAccel::HLBVHBuild(MemoryArena &arena, const std::vector<BVHPrim
         }
     }
 
-    // Create LBVHs for treelets in parallel
     std::atomic<int> atomicTotal(0), orderedPrimsOffset(0);
     orderedPrims.resize(primitives.size());
-    //    ParallelFor([&](int i) {
-    //        // Generate _i_th LBVH treelet
-    //        int nodesCreated = 0;
-    //        const int firstBitIndex = 29 - 12;
-    //        LBVHTreelet &tr = treeletsToBuild[i];
-    //        tr.buildNodes =
-    //            emitLBVH(tr.buildNodes, primitiveInfo, &mortonPrims[tr.startIndex],
-    //                     tr.nPrimitives, &nodesCreated, orderedPrims,
-    //                     &orderedPrimsOffset, firstBitIndex);
-    //        atomicTotal += nodesCreated;
-    //    }, treeletsToBuild.size());
 
     for (size_t i = 0; i < treeletsToBuild.size(); i++)
     {
@@ -486,8 +475,7 @@ BVHBuildNode *BVHAccel::HLBVHBuild(MemoryArena &arena, const std::vector<BVHPrim
         int nodesCreated = 0;
         const int firstBitIndex = 29 - 12;
         LBVHTreelet &tr = treeletsToBuild[i];
-        tr.buildNodes =
-            emitLBVH(tr.buildNodes, primitiveInfo, &mortonPrims[tr.startIndex],
+        tr.buildNodes = emitLBVH(tr.buildNodes, primitiveInfo, &mortonPrims[tr.startIndex],
                      tr.nPrimitives, &nodesCreated, orderedPrims,
                      &orderedPrimsOffset, firstBitIndex);
         atomicTotal += nodesCreated;
@@ -705,8 +693,7 @@ int BVHAccel::flattenBVHTree(BVHBuildNode *node, int *offset)
         linearNode->axis = node->splitAxis;
         linearNode->nPrimitives = 0;
         flattenBVHTree(node->children[0], offset);
-        linearNode->secondChildOffset =
-            flattenBVHTree(node->children[1], offset);
+        linearNode->secondChildOffset = flattenBVHTree(node->children[1], offset);
     }
     return myOffset;
 }
@@ -721,32 +708,40 @@ bool BVHAccel::Intersect(const Ray &ray, SurfaceInteraction *isect) const
     if (!nodes)
         return false;
     bool hit = false;
+
+    // 预计算射线方向的倒数和是否是负数
     Vector3f invDir(1 / ray.d.x, 1 / ray.d.y, 1 / ray.d.z);
     int dirIsNeg[3] = {invDir.x < 0, invDir.y < 0, invDir.z < 0};
-    // Follow ray through BVH nodes to find primitive intersections
-    int toVisitOffset = 0, currentNodeIndex = 0;
-    int nodesToVisit[64];
+
+    int toVisitOffset = 0;      //数组中下一个需要被访问的节点位置
+    int currentNodeIndex = 0;   //当前方位的节点索引
+    int nodesToVisit[64];       //记录了需要去被访问的节点，节点栈
+
+    //遍历BVH树 如果与基元相交则找到最近的基元交点结束后返回hit
     while (true)
     {
         const LinearBVHNode *node = &nodes[currentNodeIndex];
-        // Check ray against BVH node
+
+        // 判断射线是否和节点相交
         if (node->bounds.IntersectP(ray, invDir, dirIsNeg))
         {
             if (node->nPrimitives > 0)
             {
-                // Intersect ray with primitives in leaf BVH node
+                // 判断射线是否和叶子节点中的图元相交
                 for (int i = 0; i < node->nPrimitives; ++i)
-                    if (primitives[node->primitivesOffset + i]->Intersect(
-                            ray, isect))
+                {
+                    if (primitives[node->primitivesOffset + i]->Intersect(ray, isect))
+                    {
                         hit = true;
+                    }
+                }
                 if (toVisitOffset == 0)
                     break;
                 currentNodeIndex = nodesToVisit[--toVisitOffset];
             }
             else
             {
-                // Put far BVH node on _nodesToVisit_ stack, advance to near
-                // node
+				// 把BVH的右节点(在LinearBVHNode数组中索引更大的子节点)入nodesToVisit[]栈
                 if (dirIsNeg[node->axis])
                 {
                     nodesToVisit[toVisitOffset++] = currentNodeIndex + 1;
@@ -787,8 +782,7 @@ bool BVHAccel::IntersectP(const Ray &ray) const
             {
                 for (int i = 0; i < node->nPrimitives; ++i)
                 {
-                    if (primitives[node->primitivesOffset + i]->IntersectP(
-                            ray))
+                    if (primitives[node->primitivesOffset + i]->IntersectP(ray))
                     {
                         return true;
                     }

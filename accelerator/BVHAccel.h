@@ -2,9 +2,7 @@
 #ifndef PBR_ACCELERATORS_BVH_H
 #define PBR_ACCELERATORS_BVH_H
 
-// accelerators/bvh.h*
 #include "core/Primitive.h"
-#include <atomic>
 
 namespace pbr
 {
@@ -18,6 +16,7 @@ struct LinearBVHNode;
 class BVHAccel : public Aggregate
 {
 public:
+    // 节点分割方法
     enum class SplitMethod
     {
         SAH,
@@ -26,7 +25,7 @@ public:
         EqualCounts
     };
 
-    BVHAccel(std::vector<std::shared_ptr<Primitive>> p,
+    explicit BVHAccel(std::vector<std::shared_ptr<Primitive>> p,
              int maxPrimsInNode = 1,
              SplitMethod splitMethod = SplitMethod::SAH);
     Bounds3f WorldBound() const;
