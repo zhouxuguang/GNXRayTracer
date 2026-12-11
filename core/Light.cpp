@@ -52,17 +52,23 @@ Spectrum VisibilityTester::Tr(const Scene &scene, Sampler &sampler) const
     {
         SurfaceInteraction isect;
         bool hitSurface = scene.Intersect(ray, &isect);
-        // Handle opaque surface along ray's path
+        // 如果遇到不透明的对象，就直接返回0了
         if (hitSurface && isect.primitive->GetMaterial() != nullptr)
+        {
             return Spectrum(0.0f);
+        }
 
-        // Update transmittance for current ray segment
+        // 用当前射线段的透射率更新累计透射率
         if (ray.medium)
+        {
             Tr *= ray.medium->Tr(ray, sampler);
+        }
 
-        // Generate next ray segment or return final transmittance
+        // 生成下一段射线，或返回最终的累计透射率
         if (!hitSurface)
+        {
             break;
+        }
         ray = isect.SpawnRayTo(p1);
     }
     return Tr;

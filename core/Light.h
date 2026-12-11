@@ -57,7 +57,6 @@ public:
     const MediumInterface mediumInterface;
 
 protected:
-    // Light Protected Data
     const Transform LightToWorld, WorldToLight;
 };
 
@@ -68,9 +67,7 @@ public:
     VisibilityTester()
     {
     }
-    // VisibilityTester Public Methods
-    VisibilityTester(const Interaction &p0, const Interaction &p1)
-        : p0(p0), p1(p1)
+    VisibilityTester(const Interaction &p0, const Interaction &p1) : p0(p0), p1(p1)
     {
     }
     const Interaction &P0() const
@@ -84,6 +81,8 @@ public:
 
     //是否没有被遮挡
     bool Unoccluded(const Scene &scene) const;
+
+    // 计算光穿过介质后还剩多少
     Spectrum Tr(const Scene &scene, Sampler &sampler) const;
 
 private:
