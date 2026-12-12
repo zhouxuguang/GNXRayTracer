@@ -15,7 +15,6 @@ static int zeroRadiancePaths = 0;
 static int totalPaths = 0;
 static int pathLength = 0;
 
-// PathIntegrator Method Definitions
 PathIntegrator::PathIntegrator(int maxDepth,
                                std::shared_ptr<Sampler> sampler,
                                Float rrThreshold,
@@ -58,7 +57,7 @@ void PathIntegrator::Preprocess(const Scene &scene)
  11、返回路径的辐射能量：迭代结束后，返回路径的累积辐射能量L。
  */
 
-#if 0
+#if 1
 
 Spectrum PathIntegrator::Li(const RayDifferential &r, const Scene &scene,
                             Sampler &sampler, MemoryArena &arena,
@@ -66,15 +65,7 @@ Spectrum PathIntegrator::Li(const RayDifferential &r, const Scene &scene,
 {
     Spectrum L(0.f), beta(1.f);
     Ray ray(r);
-    bool specularBounce = false;
-    int bounces;
-    // Added after book publication: etaScale tracks the accumulated effect
-    // of radiance scaling due to rays passing through refractive
-    // boundaries (see the derivation on p. 527 of the third edition). We
-    // track this value in order to remove it from beta when we apply
-    // Russian roulette; this is worthwhile, since it lets us sometimes
-    // avoid terminating refracted rays that are about to be refracted back
-    // out of a medium and thus have their beta value increased.
+    bool specularBounce = false;   //上一跳是否是specular
 
     /**
      这段代码是在书籍出版之后添加的内容。其中的"etaScale"变量用于追踪光线穿过折射界面时辐射能量缩放的累积效果。这个累积效果是通过路径
@@ -88,30 +79,25 @@ Spectrum PathIntegrator::Li(const RayDifferential &r, const Scene &scene,
      */
     Float etaScale = 1;
 
-    for (bounces = 0;; ++bounces)
+    for (int bounces = 0;; ++bounces)
     {
-        // Find next path vertex and accumulate contribution
-        //        VLOG(2) << "Path tracer bounce " << bounces << ", current L = " << L
-        //                << ", beta = " << beta;
-
         //计算光线与场景的交点
         SurfaceInteraction isect;
         bool foundIntersection = scene.Intersect(ray, &isect);
 
-        // Possibly add emitted light at intersection
+        // 自发光：首跳或上一次反弹是镜面/折射,避免采样面积光源的时候采样多次，导致最后的Le加了很多次的问题
         if (bounces == 0 || specularBounce)
         {
-            // Add emitted light at path vertex or from the environment
             if (foundIntersection)
             {
                 L += beta * isect.Le(-ray.d);
-                //VLOG(2) << "Added Le -> L = " << L;
             }
             else
             {
                 for (const auto &light : scene.infiniteLights)
+                {
                     L += beta * light->Le(ray);
-                //VLOG(2) << "Added infinite area lights -> L = " << L;
+                }
             }
         }
 
@@ -125,7 +111,6 @@ Spectrum PathIntegrator::Li(const RayDifferential &r, const Scene &scene,
         isect.ComputeScatteringFunctions(ray, arena, true);
         if (!isect.bsdf)
         {
-            //VLOG(2) << "Skipping intersection due to null bsdf";
             ray = isect.SpawnRay(ray.d);
             bounces--;
             continue;
@@ -134,14 +119,12 @@ Spectrum PathIntegrator::Li(const RayDifferential &r, const Scene &scene,
         const Distribution1D *distrib =
             mLightDistribution ? mLightDistribution->Lookup(isect.p) : nullptr;
 
-        // 采样直接光照
-        // (But skip this for perfectly specular BSDFs.)
+        // 采样直接光照，忽略镜面反射的brdf
         if (isect.bsdf->NumComponents(BxDFType(BSDF_ALL & ~BSDF_SPECULAR)) > 0)
         {
             ++totalPaths;
             Spectrum Ld = beta * UniformSampleOneLight(isect, scene, arena,
                                                        sampler, false, distrib);
-            //VLOG(2) << "Sampled direct lighting Ld = " << Ld;
             if (Ld.IsBlack())
                 ++zeroRadiancePaths;
             CHECK_GE(Ld.y(), 0.f);
@@ -154,13 +137,15 @@ Spectrum PathIntegrator::Li(const RayDifferential &r, const Scene &scene,
         BxDFType flags;
         Spectrum f = isect.bsdf->Sample_f(wo, &wi, sampler.Get2D(), &pdf,
                                           BSDF_ALL, &flags);
-        //VLOG(2) << "Sampled BSDF, f = " << f << ", pdf = " << pdf;
+        
         if (f.IsBlack() || pdf == 0.f)
             break;
         beta *= f * AbsDot(wi, isect.shading.n) / pdf;
-        //VLOG(2) << "Updated beta = " << beta;
+
         CHECK_GE(beta.y(), 0.f);
         DCHECK(!std::isinf(beta.y()));
+        
+        // 判断这次是否是SPECULAR弹射
         specularBounce = (flags & BSDF_SPECULAR) != 0;
         if ((flags & BSDF_SPECULAR) && (flags & BSDF_TRANSMISSION))
         {
@@ -173,7 +158,6 @@ Spectrum PathIntegrator::Li(const RayDifferential &r, const Scene &scene,
         ray = isect.SpawnRay(wi);
 
 #if 0
-
         // Account for subsurface scattering, if applicable
         if (isect.bssrdf && (flags & BSDF_TRANSMISSION))
         {
@@ -200,9 +184,6 @@ Spectrum PathIntegrator::Li(const RayDifferential &r, const Scene &scene,
         }
 
 #endif
-
-        // Possibly terminate the path with Russian roulette.
-        // Factor out radiance scaling due to refraction in rrBeta.
         //终止路径的追踪：如果路径的权重beta经过一定的迭代次数后的最大分量小于某个阈值（rrThreshold），并且迭代次数超过了一定的阈
         //值（3），就有一定概率直接终止路径的追踪，这是通过俄罗斯转盘法则实现的。
         Spectrum rrBeta = beta * etaScale;
@@ -215,7 +196,6 @@ Spectrum PathIntegrator::Li(const RayDifferential &r, const Scene &scene,
             DCHECK(!std::isinf(beta.y()));
         }
     }
-    //ReportValue(pathLength, bounces);
     return L;
 }
 
