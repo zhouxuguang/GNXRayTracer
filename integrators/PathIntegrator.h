@@ -22,10 +22,6 @@ public:
                 Sampler &sampler, MemoryArena &arena, int depth) const override;
 
 private:
-    Spectrum LiInternal(const RayDifferential &ray, const Scene &scene,
-                        Sampler &sampler, MemoryArena &arena, int depth,
-                        Spectrum beta, bool specularBounce) const;
-
     const int mMaxDepth;        // 光线弹射的最大深度
     const Float mRRThreshold;   //俄罗斯轮盘赌的阈值
     const std::string mLightSampleStrategy;
