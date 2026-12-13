@@ -23,9 +23,9 @@ std::string ResolveScenePath(int argc, char *argv[])
     }
 
     const char *candidates[] = {
-        "Resources/scenes/scene19.xml",
-        "../Resources/scenes/scene19.xml",
-        "../../Resources/scenes/scene19.xml",
+        "Resources/scenes/scene20.xml",
+        "../Resources/scenes/scene20.xml",
+        "../../Resources/scenes/scene20.xml",
     };
     for (const char *candidate : candidates)
     {
@@ -94,11 +94,10 @@ int CheckScene(const char *scenePath, const char *reportPath)
         std::fprintf(report, "backward ray hit: %d\n",
                      loaded.scene->Intersect(backward, &unused) ? 1 : 0);
 
-        // 验证 RenderPixel 的法线着色输出（构造 Renderer 不会打开窗口）
-        Renderer probe(800, 600, scenePath);
-        pbr::Spectrum center = probe.RenderPixel(400, 300);
-        pbr::Spectrum corner = probe.RenderPixel(5, 5);
-        std::fprintf(report, "center pixel normal rgb: (%.3f, %.3f, %.3f)\n",
+        Renderer probe(scenePath);
+        pbr::Spectrum center = probe.RenderPixel(loaded.render.width / 2, loaded.render.height / 2);
+        pbr::Spectrum corner = probe.RenderPixel(0, 0);
+        std::fprintf(report, "center pixel rgb: (%.3f, %.3f, %.3f)\n",
                      center[0], center[1], center[2]);
         std::fprintf(report, "corner pixel rgb: (%.3f, %.3f, %.3f)\n",
                      corner[0], corner[1], corner[2]);
@@ -114,13 +113,13 @@ int main(int argc, char *argv[])
 {
     if (argc >= 2 && std::string(argv[1]) == "--check-scene")
     {
-        const char *scenePath = argc >= 3 ? argv[2] : "Resources/scenes/scene19.xml";
+        const std::string scenePath = argc >= 3 ? argv[2] : ResolveScenePath(argc, argv);
         const char *reportPath = argc >= 4 ? argv[3] : nullptr;
-        return CheckScene(scenePath, reportPath);
+        return CheckScene(scenePath.c_str(), reportPath);
     }
 
     std::string scenePath = ResolveScenePath(argc, argv);
-    Renderer renderer(800, 600, scenePath.c_str());
+    Renderer renderer(scenePath.c_str());
     renderer.Run();
 
     return 0;

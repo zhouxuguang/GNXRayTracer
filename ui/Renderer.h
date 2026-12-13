@@ -10,7 +10,7 @@
 class Renderer
 {
 public:
-    Renderer(int w, int h, const char* filePath);
+    explicit Renderer(const char *filePath);
 
     virtual ~Renderer()
     {

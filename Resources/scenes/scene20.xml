@@ -1,0 +1,231 @@
+<Scene>
+    <Camera>
+        <Position>0, 0, 5</Position>
+        <Target>0, 0, 0</Target>
+        <Up>0, 1, 0</Up>
+        <Fov>90</Fov>
+    </Camera>
+
+    <Render>
+        <Integrator>VolPath</Integrator>
+        <Width>720</Width>
+        <Height>500</Height>
+        <SamplesPerPixel>128</SamplesPerPixel>
+        <MaxDepth>15</MaxDepth>
+    </Render>
+
+    <Media>
+        <Medium>
+            <Name>Smoke</Name>
+            <Type>GridDensity</Type>
+            <File>../density_render.70.volume</File>
+            <G>-0.5</G>
+            <ScatteringScale>0.2</ScatteringScale>
+            <Transform>
+                <Position>1.8, -1.30, 0.9</Position>
+                <Rotation>0, 180, 0</Rotation>
+                <Scale>2</Scale>
+            </Transform>
+        </Medium>
+    </Media>
+
+    <Materials>
+        <Material>
+            <Name>White</Name>
+            <Type>Lambert</Type>
+            <Albedo>0.91, 0.91, 0.91</Albedo>
+        </Material>
+        <Material>
+            <Name>Red</Name>
+            <Type>Lambert</Type>
+            <Albedo>0.9, 0.1, 0.17</Albedo>
+        </Material>
+        <Material>
+            <Name>Blue</Name>
+            <Type>Lambert</Type>
+            <Albedo>0.14, 0.21, 0.87</Albedo>
+        </Material>
+        <Material>
+            <Name>Gold</Name>
+            <Type>Metal</Type>
+            <Eta>0.2, 0.2, 0.8</Eta>
+            <AbsorptionCoef>0.11, 0.11, 0.11</AbsorptionCoef>
+            <Roughness>0.15</Roughness>
+        </Material>
+    </Materials>
+
+    <SceneObjects>
+        <!-- Floor, ceiling and rear wall -->
+        <SceneObject>
+            <Material>White</Material>
+            <Primitives>
+                <Triangle>
+                    <Vertex>-2.5, -2.5, 2.5</Vertex>
+                    <Vertex>2.5, -2.5, 2.5</Vertex>
+                    <Vertex>2.5, -2.5, -2.5</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>-2.5, -2.5, 2.5</Vertex>
+                    <Vertex>2.5, -2.5, -2.5</Vertex>
+                    <Vertex>-2.5, -2.5, -2.5</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>-2.5, 2.5, 2.5</Vertex>
+                    <Vertex>-2.5, 2.5, -2.5</Vertex>
+                    <Vertex>2.5, 2.5, -2.5</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>-2.5, 2.5, 2.5</Vertex>
+                    <Vertex>2.5, 2.5, -2.5</Vertex>
+                    <Vertex>2.5, 2.5, 2.5</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>-2.5, -2.5, -2.5</Vertex>
+                    <Vertex>2.5, -2.5, -2.5</Vertex>
+                    <Vertex>2.5, 2.5, -2.5</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>-2.5, -2.5, -2.5</Vertex>
+                    <Vertex>2.5, 2.5, -2.5</Vertex>
+                    <Vertex>-2.5, 2.5, -2.5</Vertex>
+                </Triangle>
+            </Primitives>
+        </SceneObject>
+
+        <!-- Negative X wall -->
+        <SceneObject>
+            <Material>Red</Material>
+            <Primitives>
+                <Triangle>
+                    <Vertex>-2.5, -2.5, -2.5</Vertex>
+                    <Vertex>-2.5, 2.5, -2.5</Vertex>
+                    <Vertex>-2.5, 2.5, 2.5</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>-2.5, -2.5, -2.5</Vertex>
+                    <Vertex>-2.5, 2.5, 2.5</Vertex>
+                    <Vertex>-2.5, -2.5, 2.5</Vertex>
+                </Triangle>
+            </Primitives>
+        </SceneObject>
+
+        <!-- Positive X wall -->
+        <SceneObject>
+            <Material>Blue</Material>
+            <Primitives>
+                <Triangle>
+                    <Vertex>2.5, -2.5, -2.5</Vertex>
+                    <Vertex>2.5, -2.5, 2.5</Vertex>
+                    <Vertex>2.5, 2.5, 2.5</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>2.5, -2.5, -2.5</Vertex>
+                    <Vertex>2.5, 2.5, 2.5</Vertex>
+                    <Vertex>2.5, 2.5, -2.5</Vertex>
+                </Triangle>
+            </Primitives>
+        </SceneObject>
+
+        <!-- Smoke boundary with outward-facing triangles. Local bounds come from the volume header. -->
+        <SceneObject>
+            <MediumInterface>
+                <Inside>Smoke</Inside>
+            </MediumInterface>
+            <Transform>
+                <Position>1.8, -1.30, 0.9</Position>
+                <Rotation>0, 180, 0</Rotation>
+                <Scale>2</Scale>
+            </Transform>
+            <Primitives>
+                <Triangle>
+                    <Vertex>0.01, 0.01, 0.79</Vertex>
+                    <Vertex>0.01, 0.01, 0.01</Vertex>
+                    <Vertex>1.99, 0.01, 0.01</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>0.01, 0.01, 0.79</Vertex>
+                    <Vertex>1.99, 0.01, 0.01</Vertex>
+                    <Vertex>1.99, 0.01, 0.79</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>0.01, 1.99, 0.79</Vertex>
+                    <Vertex>1.99, 1.99, 0.79</Vertex>
+                    <Vertex>1.99, 1.99, 0.01</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>0.01, 1.99, 0.79</Vertex>
+                    <Vertex>1.99, 1.99, 0.01</Vertex>
+                    <Vertex>0.01, 1.99, 0.01</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>0.01, 0.01, 0.01</Vertex>
+                    <Vertex>0.01, 1.99, 0.01</Vertex>
+                    <Vertex>1.99, 1.99, 0.01</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>0.01, 0.01, 0.01</Vertex>
+                    <Vertex>1.99, 1.99, 0.01</Vertex>
+                    <Vertex>1.99, 0.01, 0.01</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>0.01, 0.01, 0.79</Vertex>
+                    <Vertex>1.99, 0.01, 0.79</Vertex>
+                    <Vertex>1.99, 1.99, 0.79</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>0.01, 0.01, 0.79</Vertex>
+                    <Vertex>1.99, 1.99, 0.79</Vertex>
+                    <Vertex>0.01, 1.99, 0.79</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>0.01, 0.01, 0.01</Vertex>
+                    <Vertex>0.01, 0.01, 0.79</Vertex>
+                    <Vertex>0.01, 1.99, 0.79</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>0.01, 0.01, 0.01</Vertex>
+                    <Vertex>0.01, 1.99, 0.79</Vertex>
+                    <Vertex>0.01, 1.99, 0.01</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>1.99, 0.01, 0.01</Vertex>
+                    <Vertex>1.99, 1.99, 0.01</Vertex>
+                    <Vertex>1.99, 1.99, 0.79</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>1.99, 0.01, 0.01</Vertex>
+                    <Vertex>1.99, 1.99, 0.79</Vertex>
+                    <Vertex>1.99, 0.01, 0.79</Vertex>
+                </Triangle>
+            </Primitives>
+        </SceneObject>
+
+        <!-- Metal dragon. The original loader multiplied the mesh positions by 20 before a 0.5 object scale. -->
+        <SceneObject>
+            <Material>Gold</Material>
+            <Transform>
+                <Position>0, -2.9, 1.5</Position>
+                <Scale>10</Scale>
+            </Transform>
+            <Mesh>mesh/dragon.3d</Mesh>
+        </SceneObject>
+
+        <!-- Ceiling emitter. Both triangles face down. -->
+        <SceneObject>
+            <Material>White</Material>
+            <Emissive>5, 5, 5</Emissive>
+            <Primitives>
+                <Triangle>
+                    <Vertex>-1.4, 2.45, 1.4</Vertex>
+                    <Vertex>-1.4, 2.45, -1.4</Vertex>
+                    <Vertex>1.4, 2.45, -1.4</Vertex>
+                </Triangle>
+                <Triangle>
+                    <Vertex>-1.4, 2.45, 1.4</Vertex>
+                    <Vertex>1.4, 2.45, -1.4</Vertex>
+                    <Vertex>1.4, 2.45, 1.4</Vertex>
+                </Triangle>
+            </Primitives>
+        </SceneObject>
+    </SceneObjects>
+</Scene>

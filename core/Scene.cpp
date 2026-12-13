@@ -5,20 +5,15 @@
 namespace pbr
 {
 
-static int nIntersectionTests = 0;
-static int nShadowTests = 0;
-
 // Scene Method Definitions
 bool Scene::Intersect(const Ray &ray, SurfaceInteraction *isect) const
 {
-    ++nIntersectionTests;
     DCHECK_NE(ray.d, Vector3f(0, 0, 0));
     return mAggregate->Intersect(ray, isect);
 }
 
 bool Scene::IntersectP(const Ray &ray) const
 {
-    ++nShadowTests;
     DCHECK_NE(ray.d, Vector3f(0, 0, 0));
     return mAggregate->IntersectP(ray);
 }

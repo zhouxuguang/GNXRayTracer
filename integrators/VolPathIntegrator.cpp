@@ -11,10 +11,6 @@
 namespace pbr
 {
 
-static uint64_t pathLength = 0;
-static uint64_t volumeInteractions = 0;
-static uint64_t surfaceInteractions = 0;
-
 // VolPathIntegrator Method Definitions
 void VolPathIntegrator::Preprocess(const Scene &scene)
 {
@@ -59,21 +55,26 @@ Spectrum VolPathIntegrator::Li(const RayDifferential &r, const Scene &scene,
             if (bounces >= maxDepth)
                 break;
 
-            ++volumeInteractions;
             // Handle scattering at point in medium for volumetric path tracer
             const Distribution1D *lightDistrib =
                 lightDistribution ? lightDistribution->Lookup(mi.p) : nullptr;
             L += beta * UniformSampleOneLight(mi, scene, arena, sampler, true,
                                               lightDistrib);
 
-            Vector3f wo = -ray.d, wi;
-            mi.phase->Sample_p(wo, &wi, sampler.Get2D());
+            Vector3f wi;
+            mi.phase->Sample_p(mi.wo, &wi, sampler.Get2D());
             ray = mi.SpawnRay(wi);
             specularBounce = false;
         }
         else
         {
-            ++surfaceInteractions;
+            // A material-free boundary changes the medium without consuming a bounce.
+            if (foundIntersection && !isect.primitive->GetMaterial())
+            {
+                static_cast<Ray &>(ray) = isect.SpawnRay(ray.d);
+                --bounces;
+                continue;
+            }
             // Handle scattering at point on surface for volumetric path tracer
 
             // Possibly add emitted light at intersection
@@ -91,14 +92,10 @@ Spectrum VolPathIntegrator::Li(const RayDifferential &r, const Scene &scene,
             if (!foundIntersection || bounces >= maxDepth)
                 break;
 
-            // Compute scattering functions and skip over medium boundaries
+            // Compute scattering functions at the surface.
             isect.ComputeScatteringFunctions(ray, arena, true);
             if (!isect.bsdf)
-            {
-                ray = isect.SpawnRay(ray.d);
-                bounces--;
-                continue;
-            }
+                break;
 
             // Sample illumination from lights to find attenuated path
             // contribution
@@ -169,7 +166,6 @@ Spectrum VolPathIntegrator::Li(const RayDifferential &r, const Scene &scene,
             DCHECK(std::isinf(beta.y()) == false);
         }
     }
-    //ReportValue(pathLength, bounces);
     return L;
 }
 

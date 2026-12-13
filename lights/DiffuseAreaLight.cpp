@@ -20,8 +20,7 @@ DiffuseAreaLight::DiffuseAreaLight(const Transform &LightToWorld, const MediumIn
 
 pbr::Spectrum DiffuseAreaLight::L(const Interaction& intr, const Vector3f& w) const
 {
-	bool dotNW = Dot(intr.n, w);
-	return (dotNW > 0) ? mLemit : Spectrum(0.f);
+    return Dot(intr.n, w) > 0 ? mLemit : Spectrum(0.f);
 }
 
 Spectrum DiffuseAreaLight::Power() const

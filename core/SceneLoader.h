@@ -18,12 +18,23 @@ struct SceneCameraDesc
     Float nearZ = 0.1f;
     Float farZ = 1000.f;
     Float fov = 60.f;
+    const Medium *medium = nullptr;
+};
+
+struct SceneRenderDesc
+{
+    int width = 800;
+    int height = 600;
+    int samplesPerPixel = 500;
+    int maxDepth = 8;
+    bool useVolPath = false;
 };
 
 struct LoadedScene
 {
     std::shared_ptr<Scene> scene;
     SceneCameraDesc camera;
+    SceneRenderDesc render;
     std::size_t objectCount = 0;
     std::size_t primitiveCount = 0;
     std::size_t lightCount = 0;

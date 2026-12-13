@@ -10,11 +10,16 @@
 #include "materials/CookTorranceMaterial.h"
 #include "materials/GlassMaterial.h"
 #include "materials/MatteMaterial.h"
+#include "materials/MetalMaterial.h"
 #include "materials/MirrorMaterial.h"
+#include "media/GridDensityMedium.h"
+#include "media/HomogeneousMedium.h"
 #include "shape/Sphere.h"
 #include "shape/Triangle.h"
+#include "shape/plyRead.h"
 #include "textures/ConstantTexture.h"
 #include "textures/ImageTexture.h"
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -61,7 +66,7 @@ bool ParseNumbers(const char *text, std::vector<Float> &values)
             break;
         char *end = nullptr;
         Float value = std::strtof(p, &end);
-        if (end == p)
+        if (end == p || !std::isfinite(value))
             return false;
         values.push_back(value);
         p = end;
@@ -210,6 +215,15 @@ bool ReadTransform(const XMLElement *node, Transform &out, std::string &error)
         }
     }
 
+    for (int i = 0; i < 3; ++i)
+    {
+        if (scale[i] == 0 || !std::isfinite(1 / scale[i]))
+        {
+            error = "<Scale> must be invertible";
+            return false;
+        }
+    }
+
     out = Translate(position) * RotateZ(rotation.z) * RotateY(rotation.y) *
           RotateX(rotation.x) * Scale(scale.x, scale.y, scale.z);
     return true;
@@ -232,6 +246,133 @@ std::string SceneDirectory(const std::string &scenePath)
 {
     const std::size_t slash = scenePath.find_last_of("/\\");
     return slash == std::string::npos ? std::string() : scenePath.substr(0, slash + 1);
+}
+
+using MediumMap = std::map<std::string, std::shared_ptr<Medium>>;
+
+bool ReadMediumReference(const XMLElement *parent, const char *tag, const MediumMap &media,
+                         const Medium *&medium, std::string &error)
+{
+    const XMLElement *node = parent->FirstChildElement(tag);
+    if (!node)
+        return true;
+    const std::string name = TrimText(node->GetText());
+    auto it = media.find(name);
+    if (it == media.end())
+    {
+        error = std::string("<") + tag + "> references undefined medium '" + name + "'";
+        return false;
+    }
+    medium = it->second.get();
+    return true;
+}
+
+bool AppendMedia(const XMLElement *mediaNodes, const std::string &sceneDir,
+                 MediumMap &media, std::string &error)
+{
+    for (const XMLElement *node = mediaNodes->FirstChildElement("Medium"); node;
+         node = node->NextSiblingElement("Medium"))
+    {
+        const std::string name = TrimText(ChildText(node, "Name"));
+        if (name.empty() || media.count(name))
+        {
+            error = name.empty() ? "<Medium> requires a <Name>" : "duplicate medium '" + name + "'";
+            return false;
+        }
+
+        Float g = 0.f;
+        if (!ReadScalar(node, "G", g, error, false))
+            return false;
+        if (std::abs(g) >= 1.f)
+        {
+            error = "medium '" + name + "': <G> must be between -1 and 1, exclusive";
+            return false;
+        }
+
+        const std::string type = TrimText(ChildText(node, "Type"));
+        if (type == "Homogeneous")
+        {
+            Spectrum sigmaA, sigmaS;
+            if (!ReadRgb(node, "SigmaA", sigmaA, error) || !ReadRgb(node, "SigmaS", sigmaS, error))
+                return false;
+            for (int channel = 0; channel < Spectrum::nSamples; ++channel)
+            {
+                if (sigmaA[channel] < 0 || sigmaS[channel] < 0 ||
+                    !std::isfinite(sigmaA[channel] + sigmaS[channel]))
+                {
+                    error = "medium '" + name + "': invalid absorption or scattering coefficient";
+                    return false;
+                }
+            }
+            media.emplace(name, std::make_shared<HomogeneousMedium>(sigmaA, sigmaS, g));
+        }
+        else if (type == "GridDensity")
+        {
+            const std::string filename = TrimText(ChildText(node, "File"));
+            if (filename.empty())
+            {
+                error = "medium '" + name + "': <File> is required";
+                return false;
+            }
+            Float scatteringScale = 1.f;
+            Transform mediumToWorld;
+            if (!ReadScalar(node, "ScatteringScale", scatteringScale, error, false) ||
+                !ReadTransform(node->FirstChildElement("Transform"), mediumToWorld, error))
+                return false;
+            if (scatteringScale < 0)
+            {
+                error = "medium '" + name + "': <ScatteringScale> must be non-negative";
+                return false;
+            }
+            auto medium = LoadGridDensityMedium((std::filesystem::path(sceneDir) / filename).string(),
+                                                mediumToWorld, g, scatteringScale, error);
+            if (!medium)
+                return false;
+            media.emplace(name, std::move(medium));
+        }
+        else
+        {
+            error = "medium '" + name + "' has unsupported <Type>: " + type;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ReadRenderSettings(const XMLElement *node, SceneRenderDesc &settings, std::string &error)
+{
+    auto readInt = [&](const char *tag, int minValue, int &value)
+    {
+        const XMLElement *child = node->FirstChildElement(tag);
+        if (!child)
+            return true;
+        const std::string text = TrimText(child->GetText());
+        auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+        if (result.ec == std::errc() && result.ptr == text.data() + text.size() && value >= minValue)
+            return true;
+        error = std::string("invalid <") + tag + ">: " + text;
+        return false;
+    };
+    if (!readInt("Width", 1, settings.width) || !readInt("Height", 1, settings.height) ||
+        !readInt("SamplesPerPixel", 1, settings.samplesPerPixel) ||
+        !readInt("MaxDepth", 0, settings.maxDepth))
+        return false;
+    if (int64_t(settings.width) * settings.height > std::numeric_limits<int>::max() / 4)
+    {
+        error = "render dimensions are too large";
+        return false;
+    }
+    if (const XMLElement *type = node->FirstChildElement("Integrator"))
+    {
+        const std::string name = TrimText(type->GetText());
+        if (name != "Path" && name != "VolPath")
+        {
+            error = "unsupported <Integrator>: " + name;
+            return false;
+        }
+        settings.useVolPath = name == "VolPath";
+    }
+    return true;
 }
 
 bool FileExists(const std::string &path)
@@ -437,6 +578,28 @@ bool AppendMaterials(XMLElement *materialNodes, const std::string &textureDir,
                     nullptr);
             }
         }
+        else if (type == "Metal")
+        {
+            Spectrum eta, k;
+            Float roughness;
+            if (!ReadRgb(node, "Eta", eta, error) || !ReadRgb(node, "AbsorptionCoef", k, error) ||
+                !ReadScalar(node, "Roughness", roughness, error))
+            {
+                error = "material '" + name + "': " + error;
+                return false;
+            }
+            if (roughness <= 0 || roughness > 1 || eta.MaxComponentValue() <= 0 ||
+                eta.Clamp() != eta || k.Clamp() != k)
+            {
+                error = "material '" + name + "': invalid conductor coefficients or roughness";
+                return false;
+            }
+            auto alpha = std::make_shared<ConstantTexture<Float>>(roughness);
+            materials[name] = std::make_shared<MetalMaterial>(
+                std::make_shared<ConstantTexture<Spectrum>>(eta),
+                std::make_shared<ConstantTexture<Spectrum>>(k),
+                alpha, nullptr, nullptr, nullptr, false);
+        }
         else if (type == "DielectricSpecular" || type == "Glass")
         {
             // 与教程 DielectricSpecularMaterial(eta, transmissionColor) 等价：
@@ -635,42 +798,57 @@ bool LoadObjMeshes(const std::string &path, const Transform &objectToWorld,
 }
 
 void AppendShape(const std::shared_ptr<Shape> &shape, const std::shared_ptr<Material> &material,
-                 const Spectrum &emissive, std::vector<std::shared_ptr<Primitive>> &prims,
+                 const MediumInterface &mediumInterface, const Spectrum &emissive,
+                 std::vector<std::shared_ptr<Primitive>> &prims,
                  std::vector<std::shared_ptr<Light>> &lights)
 {
     std::shared_ptr<DiffuseAreaLight> areaLight;
     if (!emissive.IsBlack())
     {
         areaLight = std::make_shared<DiffuseAreaLight>(
-            Identity(), MediumInterface(), emissive, 1, shape);
+            Identity(), mediumInterface, emissive, 1, shape);
         lights.push_back(areaLight);
     }
     prims.push_back(std::make_shared<GeometricPrimitive>(
-        shape, material, areaLight, MediumInterface()));
+        shape, material, areaLight, mediumInterface));
 }
 
 void AppendTriangles(const std::shared_ptr<TriangleMesh> &mesh,
-                     const std::shared_ptr<Material> &material, const Spectrum &emissive,
+                     const std::shared_ptr<Material> &material,
+                     const MediumInterface &mediumInterface, const Spectrum &emissive,
                      std::vector<std::shared_ptr<Primitive>> &prims,
                      std::vector<std::shared_ptr<Light>> &lights)
 {
     for (int i = 0; i < mesh->nTriangles; ++i)
     {
         auto shape = std::make_shared<Triangle>(&Identity(), &Identity(), false, mesh, i);
-        AppendShape(shape, material, emissive, prims, lights);
+        AppendShape(shape, material, mediumInterface, emissive, prims, lights);
     }
 }
 
-bool AppendObject(XMLElement *object, const std::string &meshDir, const MaterialMap &materials,
+bool AppendObject(XMLElement *object, const std::string &sceneDir, const MaterialMap &materials,
+                  const MediumMap &media,
                   const std::shared_ptr<Material> &defaultMaterial,
                   std::vector<std::shared_ptr<Primitive>> &prims,
                   std::vector<std::shared_ptr<Light>> &lights, std::string &error)
 {
-    std::shared_ptr<Material> material = defaultMaterial;
-    const char *materialText = ChildText(object, "Material");
-    if (materialText)
+    MediumInterface mediumInterface;
+    if (const XMLElement *node = object->FirstChildElement("MediumInterface"))
     {
-        const std::string materialName = TrimText(materialText);
+        if (!ReadMediumReference(node, "Inside", media, mediumInterface.inside, error) ||
+            !ReadMediumReference(node, "Outside", media, mediumInterface.outside, error))
+            return false;
+        if (!mediumInterface.IsMediumTransition())
+        {
+            error = "<MediumInterface> requires different media on its two sides";
+            return false;
+        }
+    }
+
+    std::shared_ptr<Material> material = mediumInterface.IsMediumTransition() ? nullptr : defaultMaterial;
+    if (const XMLElement *materialNode = object->FirstChildElement("Material"))
+    {
+        const std::string materialName = TrimText(materialNode->GetText());
         if (materialName.empty())
         {
             error = "<Material> name is empty";
@@ -689,6 +867,11 @@ bool AppendObject(XMLElement *object, const std::string &meshDir, const Material
     Spectrum emissive(0.f);
     if (!ReadRgb(object, "Emissive", emissive, error, false))
         return false;
+    if (!material && !emissive.IsBlack())
+    {
+        error = "an emissive object requires a surface material";
+        return false;
+    }
 
     Transform objectToWorld;
     if (!ReadTransform(object->FirstChildElement("Transform"), objectToWorld, error))
@@ -706,14 +889,29 @@ bool AppendObject(XMLElement *object, const std::string &meshDir, const Material
         const std::string filename = TrimText(meshNode->GetText());
         if (filename.empty())
         {
-            error = "<Mesh> requires an OBJ filename";
+            error = "<Mesh> requires a filename";
             return false;
         }
+        const std::filesystem::path meshPath(filename);
+        if (meshPath.extension() == ".3d")
+        {
+            std::vector<Point3f> positions;
+            std::vector<int> indices;
+            if (!ReadTriangleMesh3d((std::filesystem::path(sceneDir) / meshPath).string(),
+                                    positions, indices, error))
+                return false;
+            auto mesh = std::make_shared<TriangleMesh>(
+                objectToWorld, static_cast<int>(indices.size() / 3), indices.data(),
+                static_cast<int>(positions.size()), positions.data(),
+                nullptr, nullptr, nullptr, nullptr);
+            AppendTriangles(mesh, material, mediumInterface, emissive, prims, lights);
+            continue;
+        }
         std::vector<std::shared_ptr<TriangleMesh>> meshes;
-        if (!LoadObjMeshes(meshDir + filename, objectToWorld, meshes, error))
+        if (!LoadObjMeshes(sceneDir + "mesh/" + filename, objectToWorld, meshes, error))
             return false;
         for (const auto &mesh : meshes)
-            AppendTriangles(mesh, material, emissive, prims, lights);
+            AppendTriangles(mesh, material, mediumInterface, emissive, prims, lights);
     }
     if (!shapes)
         return true;
@@ -766,7 +964,7 @@ bool AppendObject(XMLElement *object, const std::string &meshDir, const Material
         auto mesh = std::make_shared<TriangleMesh>(
             Identity(), nTriangles, indices.data(), static_cast<int>(vertices.size()),
             vertices.data(), nullptr, nullptr, hasUV ? uvs.data() : nullptr, nullptr);
-        AppendTriangles(mesh, material, emissive, prims, lights);
+        AppendTriangles(mesh, material, mediumInterface, emissive, prims, lights);
     }
 
     // 球的几何已烘焙到世界空间，世界变换仍交给 Shape 用于球面参数化；
@@ -799,7 +997,7 @@ bool AppendObject(XMLElement *object, const std::string &meshDir, const Material
         // 世界变换只用于球面参数化，让 <Rotation> 能改变 UV 极点与纹理走向
         auto shape = std::make_shared<Sphere>(objectToWorldPtr, worldToObjectPtr,
                                               radius * scaleFactor, center);
-        AppendShape(shape, material, emissive, prims, lights);
+        AppendShape(shape, material, mediumInterface, emissive, prims, lights);
     }
     return true;
 }
@@ -902,6 +1100,22 @@ bool LoadSceneFromXml(const std::string &filePath, LoadedScene &out, std::string
         return fail("root <Scene> not found in " + filePath);
 
     std::string detail;
+    const std::string sceneDir = SceneDirectory(filePath);
+    MediumMap media;
+    if (const XMLElement *mediaNodes = root->FirstChildElement("Media"))
+    {
+        if (!AppendMedia(mediaNodes, sceneDir, media, detail))
+            return fail("<Media>: " + detail);
+    }
+
+    LoadedScene loaded;
+    loaded.render.useVolPath = !media.empty();
+    if (const XMLElement *render = root->FirstChildElement("Render"))
+    {
+        if (!ReadRenderSettings(render, loaded.render, detail))
+            return fail("<Render>: " + detail);
+    }
+
     XMLElement *camera = root->FirstChildElement("Camera");
     if (camera)
     {
@@ -914,16 +1128,18 @@ bool LoadSceneFromXml(const std::string &filePath, LoadedScene &out, std::string
             return fail("Camera: " + detail);
         if (!ReadTriple(camera, "Up", up, detail, false))
             return fail("Camera: " + detail);
-        if (!ReadScalar(camera, "NearZ", out.camera.nearZ, detail, false))
+        if (!ReadScalar(camera, "NearZ", loaded.camera.nearZ, detail, false))
             return fail("Camera: " + detail);
-        if (!ReadScalar(camera, "FarZ", out.camera.farZ, detail, false))
+        if (!ReadScalar(camera, "FarZ", loaded.camera.farZ, detail, false))
             return fail("Camera: " + detail);
-        if (!ReadScalar(camera, "Fov", out.camera.fov, detail, false))
+        if (!ReadScalar(camera, "Fov", loaded.camera.fov, detail, false))
+            return fail("Camera: " + detail);
+        if (!ReadMediumReference(camera, "Medium", media, loaded.camera.medium, detail))
             return fail("Camera: " + detail);
 
-        out.camera.position = Point3f(position.x, position.y, position.z);
-        out.camera.target = Point3f(target.x, target.y, target.z);
-        out.camera.up = up;
+        loaded.camera.position = Point3f(position.x, position.y, position.z);
+        loaded.camera.target = Point3f(target.x, target.y, target.z);
+        loaded.camera.up = up;
     }
 
     XMLElement *objects = root->FirstChildElement("SceneObjects");
@@ -932,19 +1148,17 @@ bool LoadSceneFromXml(const std::string &filePath, LoadedScene &out, std::string
 
     std::shared_ptr<Material> defaultMaterial = MakeDefaultMaterial();
     MaterialMap materials;
-    const std::string sceneDir = SceneDirectory(filePath);
     XMLElement *materialNodes = root->FirstChildElement("Materials");
     if (materialNodes && !AppendMaterials(materialNodes, sceneDir + "texture/", materials, detail))
         return fail("<Materials>: " + detail);
 
     std::vector<std::shared_ptr<Primitive>> prims;
     std::vector<std::shared_ptr<Light>> lights;
-    const std::string meshDir = sceneDir + "mesh/";
     std::size_t objectCount = 0;
     for (XMLElement *object = objects->FirstChildElement("SceneObject"); object;
          object = object->NextSiblingElement("SceneObject"))
     {
-        if (!AppendObject(object, meshDir, materials, defaultMaterial, prims, lights, detail))
+        if (!AppendObject(object, sceneDir, materials, media, defaultMaterial, prims, lights, detail))
             return fail("<SceneObject> #" + std::to_string(objectCount + 1) + ": " + detail);
         ++objectCount;
     }
@@ -957,10 +1171,14 @@ bool LoadSceneFromXml(const std::string &filePath, LoadedScene &out, std::string
         return fail("<Lights>: " + detail);
 
     auto aggregate = std::make_shared<BVHAccel>(prims, 1, BVHAccel::SplitMethod::SAH);
-    out.scene = std::make_shared<Scene>(aggregate, lights);
-    out.objectCount = objectCount;
-    out.primitiveCount = prims.size();
-    out.lightCount = lights.size();
+    std::vector<std::shared_ptr<Medium>> ownedMedia;
+    for (const auto &entry : media)
+        ownedMedia.push_back(entry.second);
+    loaded.scene = std::make_shared<Scene>(aggregate, lights, std::move(ownedMedia));
+    loaded.objectCount = objectCount;
+    loaded.primitiveCount = prims.size();
+    loaded.lightCount = lights.size();
+    out = std::move(loaded);
     return true;
 }
 

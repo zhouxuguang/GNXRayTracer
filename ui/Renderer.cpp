@@ -8,24 +8,23 @@
 #include "camera/Perspective.h"
 #include "core/SceneLoader.h"
 #include "core/Integrator.h"
-#include "integrators/DirectLightingIntegrator.h"
 #include "integrators/PathIntegrator.h"
+#include "integrators/VolPathIntegrator.h"
 #include "samplers/HaltonSampler.h"
 
-Renderer::Renderer(int w, int h, const char *filePath)
-    : mViewportWidth(w),
-      mViewportHeight(h)
+Renderer::Renderer(const char *filePath)
 {
-    mCurrentPixelIndex = 0;
-
     pbr::LoadedScene loaded;
     std::string error;
     const char *path = filePath ? filePath : "";
     if (!pbr::LoadSceneFromXml(path, loaded, &error) || !loaded.scene)
     {
         std::fprintf(stderr, "Failed to load scene '%s': %s\n", path, error.c_str());
+        return;
     }
     mScene = loaded.scene;
+    mViewportWidth = loaded.render.width;
+    mViewportHeight = loaded.render.height;
 
     // 使用 XML 中描述的相机：位置、朝向、视场角
     const pbr::SceneCameraDesc &cam = loaded.camera;
@@ -33,20 +32,40 @@ Renderer::Renderer(int w, int h, const char *filePath)
     mCameraToWorld = Inverse(worldToCamera);
     pbr::AnimatedTransform cameraMotion(&mCameraToWorld, 0.f, &mCameraToWorld, 1.f);
 
-    mCamera = std::shared_ptr<const pbr::Camera>(
+    auto camera = std::shared_ptr<pbr::Camera>(
         pbr::CreatePerspectiveCamera(mViewportWidth, mViewportHeight, cameraMotion, cam.fov));
+    camera->medium = cam.medium;
+    mCamera = std::move(camera);
 
-    const pbr::Bounds2i sampleBounds(
-        pbr::Point2i(0, 0), pbr::Point2i(mViewportWidth, mViewportHeight));
-    mSampler = std::make_shared<pbr::HaltonSampler>(500, sampleBounds, false);
-
-    // 直接光照积分器：相机与像素坐标在调用 Render 时传入，积分器只持有采样器
-    mIntegrator = std::make_shared<pbr::PathIntegrator>(8, mSampler, 0.8);
-
-    if (mScene)
+    if (loaded.render.useVolPath)
     {
-        mIntegrator->Preprocess(*mScene);
+        // Delta and ratio tracking can exceed the Halton sampler's dimension table.
+        class VolumeSampler final : public pbr::PixelSampler
+        {
+        public:
+            explicit VolumeSampler(int64_t samplesPerPixel) : PixelSampler(samplesPerPixel, 0)
+            {
+            }
+
+            std::unique_ptr<pbr::Sampler> Clone(int seed) override
+            {
+                auto sampler = std::make_unique<VolumeSampler>(samplesPerPixel);
+                sampler->rng.SetSequence(static_cast<uint32_t>(seed));
+                return sampler;
+            }
+        };
+
+        mSampler = std::make_shared<VolumeSampler>(loaded.render.samplesPerPixel);
+        mIntegrator = std::make_shared<pbr::VolPathIntegrator>(loaded.render.maxDepth, mSampler);
     }
+    else
+    {
+        const pbr::Bounds2i sampleBounds(
+            pbr::Point2i(0, 0), pbr::Point2i(mViewportWidth, mViewportHeight));
+        mSampler = std::make_shared<pbr::HaltonSampler>(loaded.render.samplesPerPixel, sampleBounds, false);
+        mIntegrator = std::make_shared<pbr::PathIntegrator>(loaded.render.maxDepth, mSampler, 0.8);
+    }
+    mIntegrator->Preprocess(*mScene);
 }
 
 void Renderer::Run()

@@ -1653,6 +1653,12 @@ inline bool Bounds3<T>::IntersectP(const Ray &ray, Float *hitt0, Float *hitt1) c
     Float t0 = 0, t1 = ray.tMax;
     for (int i = 0; i < 3; ++i)
     {
+        if (ray.d[i] == 0)
+        {
+            if (ray.o[i] < pMin[i] || ray.o[i] > pMax[i])
+                return false;
+            continue;
+        }
         // 更新t0和t1的值，确保射线与边界相交。
         Float invRayDir = 1 / ray.d[i];
         Float tNear = (pMin[i] - ray.o[i]) * invRayDir;
@@ -1668,8 +1674,8 @@ inline bool Bounds3<T>::IntersectP(const Ray &ray, Float *hitt0, Float *hitt1) c
         tFar *= 1 + 2 * gamma(3);
 
         // 更新t0和t1的值
-        t0 = std::max(tNear, t0);
-        t1 = std::min(tFar, t1);
+        t0 = std::max(t0, tNear);
+        t1 = std::min(t1, tFar);
         if (t0 > t1)
             return false;
     }

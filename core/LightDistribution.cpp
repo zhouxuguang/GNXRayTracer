@@ -60,11 +60,6 @@ const Distribution1D *PowerLightDistribution::Lookup(const Point3f &p) const
 ///////////////////////////////////////////////////////////////////////////
 // SpatialLightDistribution
 
-static int nCreated = 0;
-static int nLookups = 0;
-static int nDistributions = 0;
-static int nProbesPerLookup = 0;
-
 // Voxel coordinates are packed into a uint64_t for hash table lookups;
 // 10 bits are allocated to each coordinate.  invalidPackedPos is an impossible
 // packed coordinate value, which we use to represent
@@ -112,7 +107,6 @@ SpatialLightDistribution::~SpatialLightDistribution()
 
 const Distribution1D *SpatialLightDistribution::Lookup(const Point3f &p) const
 {
-    ++nLookups;
 
     // First, compute integer voxel coordinates for the given point |p|
     // with respect to the overall voxel grid.
@@ -147,10 +141,8 @@ const Distribution1D *SpatialLightDistribution::Lookup(const Point3f &p) const
     // use quadratic probing when the hash table entry is already used for
     // another value; step stores the square root of the probe step.
     int step = 1;
-    int nProbes = 0;
     while (true)
     {
-        ++nProbes;
         HashEntry &entry = hashTable[hash];
         // Does the hash table entry at offset |hash| match the current point?
         uint64_t entryPackedPos = entry.packedPos.load(std::memory_order_acquire);
@@ -177,7 +169,6 @@ const Distribution1D *SpatialLightDistribution::Lookup(const Point3f &p) const
                     ;
             }
             // We have a valid sampling distribution.
-            //ReportValue(nProbesPerLookup, nProbes);
             return dist;
         }
         else if (entryPackedPos != invalidPackedPos)
@@ -217,8 +208,6 @@ const Distribution1D *SpatialLightDistribution::Lookup(const Point3f &p) const
 Distribution1D *
 SpatialLightDistribution::ComputeDistribution(Point3i pi) const
 {
-    ++nCreated;
-    ++nDistributions;
 
     // Compute the world-space bounding box of the voxel corresponding to
     // |pi|.

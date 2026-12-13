@@ -5,6 +5,7 @@
 #include "Geometry.h"
 #include "Primitive.h"
 #include "Light.h"
+#include <utility>
 
 namespace pbr
 {
@@ -13,8 +14,9 @@ namespace pbr
 class Scene
 {
 public:
-    Scene(std::shared_ptr<Primitive> aggregate, const std::vector<std::shared_ptr<Light>> &lights)
-        : mAggregate(aggregate), lights(lights)
+    Scene(std::shared_ptr<Primitive> aggregate, const std::vector<std::shared_ptr<Light>> &lights,
+          std::vector<std::shared_ptr<Medium>> media = {})
+        : lights(lights), mMedia(std::move(media)), mAggregate(aggregate)
     {
         mWorldBound = aggregate->WorldBound();
 
@@ -44,6 +46,8 @@ public:
     std::vector<std::shared_ptr<Light>> infiniteLights;
 
 private:
+    // Camera and primitive medium interfaces borrow pointers from this storage.
+    std::vector<std::shared_ptr<Medium>> mMedia;
     std::shared_ptr<Primitive> mAggregate;   // 聚合结构，目前也就是BVH加速结构
     Bounds3f mWorldBound;                    //世界范围
 };
