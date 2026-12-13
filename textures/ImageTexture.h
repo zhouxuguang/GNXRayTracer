@@ -13,13 +13,13 @@ namespace pbr
 struct TexInfo
 {
     TexInfo(const std::string &f, bool dt, Float ma, ImageWrap wm, Float sc,
-            bool gamma)
+            bool srgb)
         : filename(f),
           doTrilinear(dt),
           maxAniso(ma),
           wrapMode(wm),
           scale(sc),
-          gamma(gamma)
+          srgb(srgb)
     {
     }
     std::string filename;
@@ -27,7 +27,7 @@ struct TexInfo
     Float maxAniso;
     ImageWrap wrapMode;
     Float scale;
-    bool gamma;
+    bool srgb;
     bool operator<(const TexInfo &t2) const
     {
         if (filename != t2.filename)
@@ -38,8 +38,8 @@ struct TexInfo
             return maxAniso < t2.maxAniso;
         if (scale != t2.scale)
             return scale < t2.scale;
-        if (gamma != t2.gamma)
-            return !gamma;
+        if (srgb != t2.srgb)
+            return srgb < t2.srgb;
         return wrapMode < t2.wrapMode;
     }
 };
@@ -51,7 +51,7 @@ class ImageTexture : public Texture<Treturn>
 public:
     ImageTexture(std::unique_ptr<TextureMapping2D> m,
                  const std::string &filename, bool doTri, Float maxAniso,
-                 ImageWrap wm, Float scale, bool gamma);
+                 ImageWrap wm, Float scale, bool srgb);
 
     static void ClearCache()
     {
@@ -71,7 +71,7 @@ public:
 private:
     static MIPMap<Tmemory> *GetTexture(const std::string &filename,
                                        bool doTrilinear, Float maxAniso,
-                                       ImageWrap wm, Float scale, bool gamma);
+                                       ImageWrap wm, Float scale, bool srgb);
     static void convertIn(const RGBSpectrum &from, RGBSpectrum *to, Float scale)
     {
         for (int i = 0; i < RGBSpectrum::nSamples; ++i)

@@ -397,10 +397,10 @@ std::shared_ptr<Texture<Spectrum>> MakeAlbedoTexture(const XMLElement *node,
         const std::string path = textureDir + albedoMap;
         if (FileExists(path))
         {
-            // 反照率贴图按 sRGB 解码，三线性过滤 + 8x 各向异性
+            // LDR 反照率贴图先从 sRGB 解码，再进行三线性过滤。
             return std::make_shared<ImageTexture<RGBSpectrum, Spectrum>>(
                 std::make_unique<UVMapping2D>(), path, true, 8.f,
-                ImageWrap::Repeat, 1.f, true);
+                ImageWrap::Repeat, 1.f, /*srgb=*/true);
         }
         std::fprintf(stderr, "warning: material '%s': albedo map not found: %s\n",
                      materialName.c_str(), path.c_str());
@@ -433,12 +433,11 @@ std::shared_ptr<Texture<Spectrum>> MakeNormalTexture(const XMLElement *node,
         return nullptr;
     }
 
-    // gamma=false：loadImage 已调用 stbi_ldr_to_hdr_gamma(1.0f)，解码结果是 8bit/255 的
-    //               原始值，正是法线贴图需要的线性数据；再解一次 sRGB 会把法线完全扭曲
+    // 法线贴图保留归一化后的原始通道数据。
     // doTri=false：走 EWA 各向异性过滤，掠射角下比三线性更稳定
     return std::make_shared<ImageTexture<RGBSpectrum, Spectrum>>(
         std::make_unique<UVMapping2D>(), path, false, 8.f,
-        ImageWrap::Repeat, 1.f, false);
+        ImageWrap::Repeat, 1.f, /*srgb=*/false);
 }
 
 // 读取粗糙度/金属度这类标量贴图：<XxxMap> 存在且文件可读就用贴图，
@@ -457,11 +456,11 @@ std::shared_ptr<Texture<Float>> MakeScalarTexture(const XMLElement *node,
         const std::string path = textureDir + map;
         if (FileExists(path))
         {
-            // 粗糙度/金属度是线性数据，gamma=false 避免再做一次 sRGB 解码；
+            // 粗糙度和金属度以线性数据读取。
             // doTri=false 走 EWA 各向异性过滤
             return std::make_shared<ImageTexture<Float, Float>>(
                 std::make_unique<UVMapping2D>(), path, false, 8.f,
-                ImageWrap::Repeat, 1.f, false);
+                ImageWrap::Repeat, 1.f, /*srgb=*/false);
         }
         std::fprintf(stderr, "warning: material '%s': %s not found: %s\n",
                      materialName.c_str(), mapName, path.c_str());

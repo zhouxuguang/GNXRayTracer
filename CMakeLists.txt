@@ -29,6 +29,8 @@ core/Filter.h
 core/Filter.cpp
 core/Geometry.h 
 core/Geometry.cpp
+core/ImageIO.h
+core/ImageIO.cpp
 core/Integrator.h
 core/Integrator.cpp
 core/Interpolation.h
