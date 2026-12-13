@@ -16,18 +16,9 @@ public:
           worldCenter(worldCenter),
           worldRadius(worldRadius)
     {
-        imageWidth = 0;
-        imageHeight = 0;
-        nrComponents = 0;
-        data = nullptr;
         loadImage(file);
     }
 
-    ~SkyBoxLight()
-    {
-        if (data)
-            free(data);
-    }
     void Preprocess(const Scene &scene)
     {
     }
@@ -58,8 +49,8 @@ private:
     // SkyBoxLight Private Data
     Point3f worldCenter;
     float worldRadius;
-    int imageWidth, imageHeight, nrComponents;
-    float *data;
+    Point2i resolution;
+    std::unique_ptr<RGBSpectrum[]> data;
 };
 
 }

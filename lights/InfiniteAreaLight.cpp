@@ -3,7 +3,7 @@
 // lights/infinite.cpp*
 #include "InfiniteAreaLight.h"
 #include "core/Sampling.h"
-#include "thirdparty/stb/stb_image.h"
+#include "core/ImageIO.h"
 
 namespace pbr
 {
@@ -17,45 +17,18 @@ InfiniteAreaLight::InfiniteAreaLight(const Transform &LightToWorld,
     // Read texel data from _texmap_ and initialize _Lmap_
     Point2i resolution;
 
-    float *data = nullptr;
-    RGBSpectrum *data_s = nullptr;
-
-    if (texmap != "")
+    auto texels = ReadImageRgb(texmap, resolution, true);
+    if (texels)
     {
-        //texels = ReadImage(texmap, &resolution);
-        /*if (texels)
-            for (int i = 0; i < resolution.x * resolution.y; ++i)
-                texels[i] *= L.ToRGBSpectrum();*/
-
-        int imageWidth, imageHeight, nrComponents;
-        data = stbi_loadf(texmap.c_str(), &imageWidth, &imageHeight, &nrComponents, 0);
-        data_s = new RGBSpectrum[imageWidth * imageHeight];
-        for (int j = 0; j < imageHeight; j++)
+        const RGBSpectrum scale = L.ToRGBSpectrum();
+        const std::size_t count = std::size_t(resolution.x) * resolution.y;
+        for (std::size_t i = 0; i < count; ++i)
         {
-            for (int i = 0; i < imageWidth; i++)
-            {
-                RGBSpectrum r;
-                r[0] = data[(i + j * imageWidth) * nrComponents + 0];
-                r[0] = L[0] * r[0]; // *r[0];
-                r[1] = data[(i + j * imageWidth) * nrComponents + 1];
-                r[1] = L[1] * r[1]; // *r[1];
-                r[2] = data[(i + j * imageWidth) * nrComponents + 2];
-                r[2] = L[2] * r[2]; // *r[2];
-                data_s[i + j * imageWidth] = r * Sqrt(r);
-            }
+            const RGBSpectrum r = scale * texels[i];
+            texels[i] = r * Sqrt(r);
         }
-        resolution.x = imageWidth;
-        resolution.y = imageHeight;
     }
-
-    if (data)
-    {
-        free(data);
-    }
-
-    std::unique_ptr<RGBSpectrum[]> texels(data_s);
-
-    if (!texels)
+    else
     {
         resolution.x = resolution.y = 1;
         texels = std::unique_ptr<RGBSpectrum[]>(new RGBSpectrum[1]);

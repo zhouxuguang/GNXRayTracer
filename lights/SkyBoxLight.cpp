@@ -1,8 +1,6 @@
 #include "SkyBoxLight.h"
+#include "core/ImageIO.h"
 #include <cmath>
-
-#define STB_IMAGE_IMPLEMENTATION
-#include "thirdparty/stb/stb_image.h"
 
 namespace pbr
 {
@@ -17,28 +15,23 @@ static void get_sphere_uv(const Vector3f &p, float &u, float &v)
 
 bool SkyBoxLight::loadImage(const char *imageFile)
 {
-    stbi_set_flip_vertically_on_load(true);
-    data = stbi_loadf(imageFile, &imageWidth, &imageHeight, &nrComponents, 0);
-    if (data)
-        return true;
-    else
-        return false;
+    data = ReadImageRgb(imageFile ? imageFile : "", resolution, true);
+    return data != nullptr;
 }
 
 Spectrum SkyBoxLight::getLightValue(float u, float v) const
 {
-    int w = u * imageWidth, h = v * imageHeight;
-    int offset = (w + h * imageWidth) * nrComponents;
+    if (!data)
+        return Spectrum(0.f);
+    const int x = Clamp(int(u * resolution.x), 0, resolution.x - 1);
+    // Skybox v grows upward, while the first row in the file is the top row.
+    const int y = resolution.y - 1 - Clamp(int(v * resolution.y), 0, resolution.y - 1);
+    const RGBSpectrum &texel = data[x + std::size_t(y) * resolution.x];
+    const float scale = 1.0f / 10.0f;
     Spectrum Lv(0.0);
-
-    if (data)
-    {
-        const float scale = 1.0f / 10.0f;
-        Lv[0] = data[offset + 0] * scale;
-        Lv[1] = data[offset + 1] * scale;
-        Lv[2] = data[offset + 2] * scale;
-    }
-
+    Lv[0] = texel[0] * scale;
+    Lv[1] = texel[1] * scale;
+    Lv[2] = texel[2] * scale;
     return Lv;
 }
 
