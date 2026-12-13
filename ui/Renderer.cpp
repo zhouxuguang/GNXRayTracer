@@ -1,5 +1,6 @@
 #include "Renderer.h"
 #include <MiniFB.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <thread>
@@ -11,6 +12,28 @@
 #include "integrators/PathIntegrator.h"
 #include "integrators/VolPathIntegrator.h"
 #include "samplers/HaltonSampler.h"
+
+namespace
+{
+
+// Narkowicz ACES Filmic curve for one linear RGB channel.
+pbr::Float ACESFilm(pbr::Float x)
+{
+    constexpr pbr::Float a = 2.51f;
+    constexpr pbr::Float b = 0.03f;
+    constexpr pbr::Float c = 2.43f;
+    constexpr pbr::Float d = 0.59f;
+    constexpr pbr::Float e = 0.14f;
+    // Divide by x² for bright inputs so the quadratic terms cannot overflow.
+    if (x > 1.f)
+    {
+        const pbr::Float inv = 1 / x;
+        return pbr::Clamp((a + b * inv) / (c + inv * (d + e * inv)), 0.f, 1.f);
+    }
+    return pbr::Clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.f, 1.f);
+}
+
+} // namespace
 
 Renderer::Renderer(const char *filePath)
 {
@@ -141,10 +164,17 @@ void Renderer::RunRenderThread()
         int x = pixelIndex % mViewportWidth;
         int y = pixelIndex / mViewportWidth;
 
-        pbr::Spectrum color = RenderPixel(x, y, arena);
-        uint32_t r = (uint32_t)pbr::Clamp(std::round(color[0] * 255.0f), 0.f, 255.f);
-        uint32_t g = (uint32_t)pbr::Clamp(std::round(color[1] * 255.0f), 0.f, 255.f);
-        uint32_t b = (uint32_t)pbr::Clamp(std::round(color[2] * 255.0f), 0.f, 255.f);
-        mBuffer[y * mViewportWidth + x] = (r << 16) | (g << 8) | (b);
+        pbr::Float rgb[3];
+        RenderPixel(x, y, arena).ToRGB(rgb);
+
+        uint32_t sdr[3];
+        for (int i = 0; i < 3; ++i)
+        {
+            const pbr::Float input = std::max(pbr::Float(0), rgb[i]);
+            const pbr::Float srgb = pbr::GammaCorrect(ACESFilm(input));
+            sdr[i] = static_cast<uint32_t>(std::round(255 * srgb));
+        }
+
+        mBuffer[pixelIndex] = MFB_RGB(sdr[0], sdr[1], sdr[2]);
     }
 }
