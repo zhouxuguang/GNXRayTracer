@@ -152,9 +152,9 @@ class BSDF
 public:
     BSDF(const SurfaceInteraction &si, Float eta = 1)
         : eta(eta),
-          ns(si.shading.n),
+          ns(Normalize(si.shading.n)),
           ng(si.n),
-          ss(Normalize(si.shading.dpdu)),
+          ss(ShadingTangent(ns, si.shading.dpdu)),
           ts(Cross(ns, ss))
     {
     }
@@ -195,6 +195,18 @@ public:
     const Float eta;
 
 private:
+    static Vector3f ShadingTangent(const Normal3f &n, const Vector3f &dpdu)
+    {
+        // 法线贴图可能改变着色法线，将原切线投影到新的切平面。
+        const Vector3f projected = Cross(Cross(n, dpdu), n);
+        if (projected.LengthSquared() > 0.f)
+            return Normalize(projected);
+
+        Vector3f tangent, bitangent;
+        CoordinateSystem(Vector3f(n), &tangent, &bitangent);
+        return tangent;
+    }
+
     ~BSDF()
     {
     }
