@@ -55,7 +55,7 @@
 			<Albedo>1, 1, 1</Albedo>
 			<AlbedoMap>Tiles133D_1K-PNG_Color.png</AlbedoMap>
 			<Roughness>1</Roughness>
-			<RoughnessMap>Tiles133D_1K-PNG_NormalDX.png</RoughnessMap>
+			<RoughnessMap>Tiles133D_1K-PNG_Roughness.png</RoughnessMap>
 			<Metallic>0</Metallic>
 			<NormalMap>Tiles133D_1K-PNG_NormalDX.png</NormalMap>
 			<BumpScale>1</BumpScale>
