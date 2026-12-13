@@ -10,7 +10,7 @@
         <Integrator>VolPath</Integrator>
         <Width>720</Width>
         <Height>500</Height>
-        <SamplesPerPixel>128</SamplesPerPixel>
+        <SamplesPerPixel>512</SamplesPerPixel>
         <MaxDepth>15</MaxDepth>
     </Render>
 
