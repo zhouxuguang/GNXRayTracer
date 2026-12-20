@@ -1,0 +1,207 @@
+<Scene>
+	<Camera>
+		<Position>0, 0.64, -2.58</Position>
+		<Target>0, 0.61, 3</Target>
+		<Up>0, 1, 0</Up>
+		<NearZ>0.1</NearZ>
+		<FarZ>1000</FarZ>
+		<Fov>45</Fov>
+	</Camera>
+	
+	<Materials>
+        <Material>
+            <Name>M_Lambert_Red</Name>
+            <Type>Lambert</Type>
+            <Albedo>1.0, 0.3, 0.3</Albedo>
+        </Material>
+        <Material>
+            <Name>M_Lambert_Blue</Name>
+            <Type>Lambert</Type>
+            <Albedo>0.3, 0.3, 1.0</Albedo>
+        </Material>
+        <Material>
+            <Name>M_Lambert_Gray</Name>
+            <Type>Lambert</Type>
+            <Albedo>0.8, 0.8, 0.8</Albedo>
+        </Material>
+        <Material>
+            <Name>M_Mirror_Spot</Name>
+            <Type>Mirror</Type>
+            <ReflectionColor>1, 1, 1</ReflectionColor>
+        </Material>
+		
+		<Material>
+			<Name>M_OrenNayar_Cement</Name>
+			<Type>OrenNayar</Type>
+			<Albedo>0.8, 0.8, 0.8</Albedo>
+			<AlbedoMap>painted_cement_albedo.png</AlbedoMap>
+			<Sigma>0.5</Sigma>
+			<NormalMap>painted_cement_normal.png</NormalMap>
+			<BumpScale>1</BumpScale>
+		</Material>
+		<Material>
+			<Name>M_OrenNayar_Wood</Name>
+			<Type>OrenNayar</Type>
+			<Albedo>1, 1, 1</Albedo>
+			<AlbedoMap>wood_albedo.png</AlbedoMap>
+			<Sigma>0.3</Sigma>
+			<NormalMap>wood_normal.png</NormalMap>
+			<BumpScale>2</BumpScale>
+		</Material>
+		<Material>
+			<Name>M_Glass_Sphere</Name>
+			<Type>DielectricSpecular</Type>
+			<Eta>1.5</Eta>
+			<TransmissionColor>1, 1, 1</TransmissionColor>
+		</Material>
+		<Material>
+			<Name>M_CookTorrance_Tile</Name>
+			<Type>CookTorrance</Type>
+			<Albedo>1, 1, 1</Albedo>
+			<AlbedoMap>Tiles133D_1K-PNG_Color.png</AlbedoMap>
+			<Roughness>1</Roughness>
+			<RoughnessMap>Tiles133D_1K-PNG_Roughness.png</RoughnessMap>
+			<Metallic>0</Metallic>
+			<NormalMap>Tiles133D_1K-PNG_NormalDX.png</NormalMap>
+			<BumpScale>1</BumpScale>
+		</Material>
+		<Material>
+			<Name>M_CookTorrance_Ground</Name>
+			<Type>CookTorrance</Type>
+			<Albedo>1, 1, 1</Albedo>
+			<AlbedoMap>Ground111_1K-JPG_Color.jpg</AlbedoMap>
+			<Roughness>1</Roughness>
+			<RoughnessMap>Ground111_1K-JPG_Roughness.jpg</RoughnessMap>
+			<Metallic>0</Metallic>
+			<NormalMap>Ground111_1K-JPG_NormalDX.jpg</NormalMap>
+			<BumpScale>2</BumpScale>
+		</Material>
+		<Material>
+			<Name>M_CookTorrance_Ball1</Name>
+			<Type>CookTorrance</Type>
+			<Albedo>1, 1, 1</Albedo>
+			<AlbedoMap>Metal058C_1K-PNG_Color.png</AlbedoMap>
+			<Roughness>1</Roughness>
+			<RoughnessMap>Metal058C_1K-PNG_Roughness.png</RoughnessMap>
+			<Metallic>1</Metallic>
+			<MetallicMap>Metal058C_1K-PNG_Metalness.png</MetallicMap>
+			<NormalMap>Metal058C_1K-PNG_NormalDX.png</NormalMap>
+			<BumpScale>1</BumpScale>
+		</Material>
+		<Material>
+			<Name>M_CookTorrance_Ball2</Name>
+			<Type>CookTorrance</Type>
+			<Albedo>1, 1, 1</Albedo>
+			<AlbedoMap>WoodFloor069_1K-PNG_Color.png</AlbedoMap>
+			<Roughness>1</Roughness>
+			<RoughnessMap>WoodFloor069_1K-PNG_Roughness.png</RoughnessMap>
+			<Metallic>0</Metallic>
+			<NormalMap>WoodFloor069_1K-PNG_NormalDX.png</NormalMap>
+			<BumpScale>1</BumpScale>
+		</Material>
+		<Material>
+			<Name>M_CookTorrance_Ball3</Name>
+			<Type>CookTorrance</Type>
+			<Albedo>1, 1, 1</Albedo>
+			<AlbedoMap>ChristmasTreeOrnament018_1K-PNG_Color.png</AlbedoMap>
+			<Roughness>1</Roughness>
+			<RoughnessMap>ChristmasTreeOrnament018_1K-PNG_Roughness.png</RoughnessMap>
+			<Metallic>1</Metallic>
+			<MetallicMap>ChristmasTreeOrnament018_1K-PNG_Metalness.png</MetallicMap>
+			<NormalMap>ChristmasTreeOrnament018_1K-PNG_NormalDX.png</NormalMap>
+			<BumpScale>1</BumpScale>
+		</Material>
+    </Materials>
+
+	<SceneObjects>
+		<!-- Area Light -->
+		<SceneObject>
+			<Transform>
+				<Position>0, 1.499, 0</Position>
+				<Rotation>90, 0, 0</Rotation>
+				<Scale>1</Scale>
+			</Transform>
+			<Material>M_Lambert_Gray</Material>
+			<Primitives>
+				<Triangle>
+					<Vertex>-0.4, -0.3, 0, 0, 1</Vertex>
+					<Vertex>0.4, -0.3, 0, 1, 1</Vertex>
+					<Vertex>0.4, 0.3, 0, 1, 0</Vertex>
+				</Triangle>
+				<Triangle>
+					<Vertex>-0.4, -0.3, 0, 0, 1</Vertex>
+					<Vertex>0.4, 0.3, 0, 1, 0</Vertex>
+					<Vertex>-0.4, 0.3, 0, 0, 0</Vertex>
+				</Triangle>
+			</Primitives>
+			<Emissive>10, 10, 10</Emissive>
+		</SceneObject>
+		
+		<!-- left sphere -->
+		<SceneObject>
+			<Transform>
+				<Position>-0.4, 0.3, 0.3</Position>
+				<Rotation>0, 0, 0</Rotation>
+				<Scale>1</Scale>
+			</Transform>
+			<Material>M_CookTorrance_Ball1</Material>
+			<Primitives>
+				<Sphere>
+					<Radius>0.3</Radius>
+				</Sphere>
+			</Primitives>
+		</SceneObject>
+
+		<!-- 小奶牛：镜面材质，反射周围环境 -->
+		<SceneObject>
+			<Transform>
+				<Position>0.4, 0.4, -0.3</Position>
+				<Rotation>0, 25, 0</Rotation>
+				<Scale>0.6</Scale>
+			</Transform>
+			<Material>M_Mirror_Spot</Material>
+			<Mesh>spot.obj</Mesh>
+		</SceneObject>
+
+		<!-- ground：只保留地板，删除天花板与三面墙 -->
+		<SceneObject>
+			<Transform>
+				<Position>0, 0, 0</Position>
+				<Rotation>-90, 0, 0</Rotation>
+				<Scale>1</Scale>
+			</Transform>
+			<Material>M_CookTorrance_Tile</Material>
+			<Primitives>
+				<Triangle>
+					<Vertex>-1, -1, 0, 0, 1</Vertex>
+					<Vertex>1, -1, 0, 1, 1</Vertex>
+					<Vertex>1, 1, 0, 1, 0</Vertex>
+				</Triangle>
+				<Triangle>
+					<Vertex>-1, -1, 0, 0, 1</Vertex>
+					<Vertex>1, 1, 0, 1, 0</Vertex>
+					<Vertex>-1, 1, 0, 0, 0</Vertex>
+				</Triangle>
+			</Primitives>
+		</SceneObject>
+
+	</SceneObjects>
+	
+	<Lights>
+		<!-- 环境贴图：局部 +Z 是贴图顶部，旋转 -90° 绕 X 轴让天空朝世界 +Y -->
+		<InfiniteAreaLight>
+			<Texture>texture/MonValley1000.hdr</Texture>
+			<Intensity>1, 1, 1</Intensity>
+			<Transform>
+				<Rotation>-90, 0, 0</Rotation>
+			</Transform>
+		</InfiniteAreaLight>
+
+		<!-- Point light at the open (front) side of the Cornell box -->
+		<PointLight>
+			<Position>0, 0.75, -0.95</Position>
+			<Intensity>1, 1, 1</Intensity>
+			<Attenuations>1, 0, 0</Attenuations>
+		</PointLight>
+	 </Lights>
+</Scene>

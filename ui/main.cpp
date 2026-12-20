@@ -23,9 +23,9 @@ std::string ResolveScenePath(int argc, char *argv[])
     }
 
     const char *candidates[] = {
-        "Resources/scenes/scene20.xml",
-        "../Resources/scenes/scene20.xml",
-        "../../Resources/scenes/scene20.xml",
+        "Resources/scenes/scene21.xml",
+        "../Resources/scenes/scene21.xml",
+        "../../Resources/scenes/scene21.xml",
     };
     for (const char *candidate : candidates)
     {

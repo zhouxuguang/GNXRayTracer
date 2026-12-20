@@ -4,14 +4,14 @@
 
 ![scene20：体渲染（烟雾与金属龙）](docs/images/scene20-volume.jpg)
 
-GNXRayTracer 是一个学习性质的离线渲染器：从相机、几何求交、辐射度量学出发，逐步实现路径追踪积分器、微表面材质、法线贴图、Cook-Torrance 材质、三角网格模型与体渲染。算法与代码组织大量参考 *Physically Based Rendering: From Theory to Implementation*（第三版，PBRT-v3）；场景使用 XML 描述，示例场景按课程章节编号命名（`Resources/scenes/scene05_1.xml` ~ `scene20.xml`）。
+GNXRayTracer 是一个学习性质的离线渲染器：从相机、几何求交、辐射度量学出发，逐步实现路径追踪积分器、微表面材质、法线贴图、Cook-Torrance 材质、三角网格模型与体渲染。算法与代码组织大量参考 *Physically Based Rendering: From Theory to Implementation*（第三版，PBRT-v3）；场景使用 XML 描述，示例场景按课程章节编号命名（`Resources/scenes/scene05_1.xml` ~ `scene21.xml`）。
 
 ## 功能一览
 
 | 模块 | 内容 |
 | --- | --- |
 | 积分器 | `PathIntegrator`（迭代式路径追踪：直接光采样 + 幂启发式 MIS + 俄罗斯轮盘赌）、`VolPathIntegrator`（体渲染）；`integrators/` 中另有未接入场景加载器的 `DirectLightingIntegrator`、`WhittedIntegrator` |
-| 光源 | 点光源、聚光灯、方向光、自发光几何体（面积光）；`lights/` 中另实现了 `InfiniteAreaLight`、`SkyBoxLight`（暂未提供 XML 节点） |
+| 光源 | 点光源、聚光灯、方向光、自发光几何体（面积光）、环境光 `InfiniteAreaLight`（XML 节点 `<InfiniteAreaLight>`，支持 HDR 环境贴图） |
 | 材质 | Lambert、Oren-Nayar、完美镜面、导体镜面、粗糙导体（GGX 微表面）、电介质反射/透射、Cook-Torrance（metallic/roughness 工作流）；`materials/` 中另有 `PlasticMaterial`、`DisneyMaterial`（暂未接入场景加载器） |
 | 贴图 | 反照率贴图（sRGB 解码）、粗糙度/金属度贴图（线性数据）、法线贴图与 `<BumpScale>`；MIPMap 三线性 / EWA 各向异性过滤 |
 | 几何与模型 | 三角形（支持逐顶点 UV）、球体；`<Mesh>` 支持 `.obj`（tinyobjloader）与 `.3d` 格式 |
@@ -42,7 +42,7 @@ GNXRayTracer/
 ├── shape/          # Sphere、Triangle，以及 .3d 网格读取（plyRead.h）
 ├── accelerator/    # BVHAccel（SAH 划分）
 ├── integrators/    # PathIntegrator、VolPathIntegrator、DirectLightingIntegrator、WhittedIntegrator
-├── lights/         # PointLight、SpotLight、DistantLight、DiffuseAreaLight、InfiniteAreaLight、SkyBoxLight
+├── lights/         # PointLight、SpotLight、DistantLight、DiffuseAreaLight、InfiniteAreaLight
 ├── materials/      # Matte、Mirror、Metal、Glass、Plastic、Disney、CookTorrance
 ├── media/          # HomogeneousMedium、GridDensityMedium
 ├── samplers/       # HaltonSampler、LowDiscrepancy（Sobol 矩阵）
@@ -169,6 +169,7 @@ macOS 下目标为 `.app` 包（`MACOSX_BUNDLE TRUE`），可执行文件位于 
 | `<PointLight>` | `<Position>`、`<Intensity>`（RGB）、`<Attenuations>`（`A, B, C`，衰减为 `1 / (C + B·d + A·d²)`，缺省 `1, 0, 0`） |
 | `<SpotLight>` | `<Position>`、`<Direction>`、`<Intensity>`、`<InnerAngle>`（缺省 `10`）、`<OuterAngle>`（缺省 `45`）、`<Attenuations>` |
 | `<DirectionalLight>` | `<Direction>`（光线传播方向）、`<Radiance>`（RGB） |
+| `<InfiniteAreaLight>` | `<Texture>`（等距柱状 HDR 贴图，路径相对场景文件所在目录，如 `texture/MonValley1000.hdr`；省略则为恒定辐射亮度）、`<Intensity>`（RGB，缺省 `1, 1, 1`）、可选 `<Transform>`（贴图顶部为局部 `+Z`，需旋转到世界 `+Y`，例如 `<Rotation>-90, 0, 0</Rotation>`） |
 
 面光源不在这里定义，而是由 `<SceneObject>` 的 `<Emissive>` 产生。
 
@@ -191,6 +192,7 @@ macOS 下目标为 `.app` 包（`MACOSX_BUNDLE TRUE`），可执行文件位于 
 | `scene18.xml` | Cook-Torrance 材质（瓷砖、金属球、木纹球） | Path |
 | `scene19.xml` | Cook-Torrance + `<Mesh>` 加载 `mesh/spot.obj` | Path |
 | `scene20.xml` | 体渲染：`GridDensity` 烟雾 + `mesh/dragon.3d` 金属龙，`<Render>` 指定 720×500 / 512 spp / 深度 15 | VolPath |
+| `scene21.xml` | 基于 scene19：删除三面墙与天花板仅保留地板，增加 `<InfiniteAreaLight>` 环境贴图 `texture/MonValley1000.hdr`；小奶牛 `spot.obj` 使用 `Mirror` 镜面材质 | Path |
 
 ## 实现说明
 
@@ -209,7 +211,7 @@ macOS 下目标为 `.app` 包（`MACOSX_BUNDLE TRUE`），可执行文件位于 
 - `scene18.xml` 的 `M_CookTorrance_Ball3` 引用的 `ChristmasTreeOrnament018_*` 贴图不在仓库中，加载时会打印 warning 并回退为常量；该材质没有被任何场景对象使用。
 - `<Camera>` 的 `<NearZ>` / `<FarZ>` 会被解析，但 `CreatePerspectiveCamera` 固定使用近平面 0.01、远平面 1000。
 - `scene05_1` / `scene05_2` 没有灯光，窗口显示为黑色。
-- `InfiniteAreaLight`、`SkyBoxLight`、`PlasticMaterial`、`DisneyMaterial`、`Orthographic` 相机与 `GaussianFilter` 已在代码中实现，但尚未接入场景加载器或渲染流程。
+- `PlasticMaterial`、`DisneyMaterial`、`Orthographic` 相机与 `GaussianFilter` 已在代码中实现，但尚未接入场景加载器或渲染流程。
 
 ## 参考资料
 

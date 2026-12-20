@@ -8,6 +8,7 @@
 #include "core/Shape.h"
 #include "core/Scene.h"
 #include "core/MIPMap.h"
+#include "core/Sampling.h"
 
 namespace pbr
 {

@@ -5,6 +5,7 @@
 #include "accelerator/BVHAccel.h"
 #include "lights/DiffuseAreaLight.h"
 #include "lights/DistantLight.h"
+#include "lights/InfiniteAreaLight.h"
 #include "lights/PointLight.h"
 #include "lights/SpotLight.h"
 #include "materials/CookTorranceMaterial.h"
@@ -1001,9 +1002,43 @@ bool AppendObject(XMLElement *object, const std::string &sceneDir, const Materia
     return true;
 }
 
-bool AppendLights(XMLElement *lightNodes, std::vector<std::shared_ptr<Light>> &lights,
-                  std::string &error)
+bool AppendLights(XMLElement *lightNodes, const std::string &sceneDir,
+                  std::vector<std::shared_ptr<Light>> &lights, std::string &error)
 {
+    for (XMLElement *node = lightNodes->FirstChildElement("InfiniteAreaLight"); node;
+         node = node->NextSiblingElement("InfiniteAreaLight"))
+    {
+        // 环境贴图路径相对场景文件所在目录；不写 <Texture> 时退化为恒定辐射亮度
+        const std::string texture = TrimText(ChildText(node, "Texture"));
+        Spectrum intensity(1.f);
+        if (!ReadRgb(node, "Intensity", intensity, error, false))
+            return false;
+        for (int channel = 0; channel < Spectrum::nSamples; ++channel)
+        {
+            if (intensity[channel] < 0 || !std::isfinite(intensity[channel]))
+            {
+                error = "<InfiniteAreaLight> intensity must be non-negative";
+                return false;
+            }
+        }
+        Transform lightToWorld;
+        if (!ReadTransform(node->FirstChildElement("Transform"), lightToWorld, error))
+            return false;
+
+        std::string texturePath;
+        if (!texture.empty())
+        {
+            texturePath = (std::filesystem::path(sceneDir) / texture).string();
+            if (!FileExists(texturePath))
+            {
+                error = "<InfiniteAreaLight> texture not found: " + texturePath;
+                return false;
+            }
+        }
+        lights.push_back(std::make_shared<InfiniteAreaLight>(lightToWorld, intensity, 1,
+                                                             texturePath));
+    }
+
     for (XMLElement *node = lightNodes->FirstChildElement("PointLight"); node;
          node = node->NextSiblingElement("PointLight"))
     {
@@ -1166,7 +1201,7 @@ bool LoadSceneFromXml(const std::string &filePath, LoadedScene &out, std::string
         return fail("scene contains no primitives: " + filePath);
 
     XMLElement *lightNodes = root->FirstChildElement("Lights");
-    if (lightNodes && !AppendLights(lightNodes, lights, detail))
+    if (lightNodes && !AppendLights(lightNodes, sceneDir, lights, detail))
         return fail("<Lights>: " + detail);
 
     auto aggregate = std::make_shared<BVHAccel>(prims, 1, BVHAccel::SplitMethod::SAH);
