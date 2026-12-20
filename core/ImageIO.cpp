@@ -10,11 +10,10 @@ namespace
 {
 
 template <typename T>
-std::unique_ptr<RGBSpectrum[]> ConvertImageRgb(T *pixels, const Point2i &resolution,
+std::unique_ptr<RGBSpectrum[]> ConvertImageRgb(const T *pixels, const Point2i &resolution,
                                              Float scale, bool decodeSRGB)
 {
-    std::unique_ptr<T, decltype(&stbi_image_free)> data(pixels, stbi_image_free);
-    if (!data)
+    if (!pixels)
         return nullptr;
 
     const std::size_t count = std::size_t(resolution.x) * resolution.y;
@@ -41,13 +40,17 @@ std::unique_ptr<RGBSpectrum[]> ReadImageRgb(const std::string &filename,
     if (stbi_is_hdr(filename.c_str()))
     {
         // RGBE stores linear radiance and can represent values above 1.
-        float *pixels = stbi_loadf(filename.c_str(), &resolution.x, &resolution.y, nullptr, STBI_rgb);
-        return ConvertImageRgb(pixels, resolution, 1.f, false);
+        std::unique_ptr<float, decltype(&stbi_image_free)> pixels(
+            stbi_loadf(filename.c_str(), &resolution.x, &resolution.y, nullptr, STBI_rgb),
+            stbi_image_free);
+        return ConvertImageRgb(pixels.get(), resolution, 1.f, false);
     }
 
     // 其它格式
-    stbi_us *pixels = stbi_load_16(filename.c_str(), &resolution.x, &resolution.y, nullptr, STBI_rgb);
-    return ConvertImageRgb(pixels, resolution, 1 / Float(65535), srgb);
+    std::unique_ptr<stbi_us, decltype(&stbi_image_free)> pixels(
+        stbi_load_16(filename.c_str(), &resolution.x, &resolution.y, nullptr, STBI_rgb),
+        stbi_image_free);
+    return ConvertImageRgb(pixels.get(), resolution, 1 / Float(65535), srgb);
 }
 
 } // namespace pbr
