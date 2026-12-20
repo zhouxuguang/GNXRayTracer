@@ -1,6 +1,5 @@
 
 
-// lights/infinite.cpp*
 #include "InfiniteAreaLight.h"
 #include "core/Sampling.h"
 #include "core/ImageIO.h"
@@ -8,16 +7,15 @@
 namespace pbr
 {
 
-// InfiniteAreaLight Method Definitions
 InfiniteAreaLight::InfiniteAreaLight(const Transform &LightToWorld,
                                      const Spectrum &L, int nSamples,
                                      const std::string &texmap)
     : Light((int)LightFlags::Infinite, LightToWorld, MediumInterface(), nSamples)
 {
-    // Read texel data from _texmap_ and initialize _Lmap_
+    // 读取纹理的像素
     Point2i resolution;
 
-    auto texels = ReadImageRgb(texmap, resolution, true);
+    auto texels = ReadImageRgb(texmap, resolution, false);
     if (texels)
     {
         const RGBSpectrum scale = L.ToRGBSpectrum();
@@ -76,7 +74,6 @@ Spectrum InfiniteAreaLight::Sample_Li(const Interaction &ref, const Point2f &u,
                                       Vector3f *wi, Float *pdf,
                                       VisibilityTester *vis) const
 {
-    //ProfilePhase _(Prof::LightSample);
     // Find $(u,v)$ sample coordinates in infinite light texture
     Float mapPdf;
     Point2f uv = distribution->SampleContinuous(u, &mapPdf);
@@ -101,7 +98,6 @@ Spectrum InfiniteAreaLight::Sample_Li(const Interaction &ref, const Point2f &u,
 
 Float InfiniteAreaLight::Pdf_Li(const Interaction &, const Vector3f &w) const
 {
-    //ProfilePhase _(Prof::LightPdf);
     Vector3f wi = WorldToLight(w);
     Float theta = SphericalTheta(wi), phi = SphericalPhi(wi);
     Float sinTheta = std::sin(theta);
@@ -115,7 +111,6 @@ Spectrum InfiniteAreaLight::Sample_Le(const Point2f &u1, const Point2f &u2,
                                       Float time, Ray *ray, Normal3f *nLight,
                                       Float *pdfPos, Float *pdfDir) const
 {
-    //ProfilePhase _(Prof::LightSample);
     // Compute direction for infinite light sample ray
     Point2f u = u1;
 
@@ -146,7 +141,6 @@ Spectrum InfiniteAreaLight::Sample_Le(const Point2f &u1, const Point2f &u2,
 void InfiniteAreaLight::Pdf_Le(const Ray &ray, const Normal3f &, Float *pdfPos,
                                Float *pdfDir) const
 {
-    //ProfilePhase _(Prof::LightPdf);
     Vector3f d = -WorldToLight(ray.d);
     Float theta = SphericalTheta(d), phi = SphericalPhi(d);
     Point2f uv(phi * Inv2Pi, theta * InvPi);

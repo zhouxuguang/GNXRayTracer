@@ -12,11 +12,10 @@
 namespace pbr
 {
 
-// InfiniteAreaLight Declarations
+// 无限远区域光源，也就是环境光照
 class InfiniteAreaLight : public Light
 {
 public:
-    // InfiniteAreaLight Public Methods
     InfiniteAreaLight(const Transform &LightToWorld, const Spectrum &power,
                       int nSamples, const std::string &texmap);
 
@@ -35,7 +34,6 @@ public:
     void Pdf_Le(const Ray &, const Normal3f &, Float *pdfPos, Float *pdfDir) const;
 
 private:
-    // InfiniteAreaLight Private Data
     std::unique_ptr<MIPMap<RGBSpectrum>> Lmap;
     Point3f worldCenter;
     Float worldRadius;
